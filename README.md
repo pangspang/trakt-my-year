@@ -73,6 +73,13 @@ For HTTP examples, see [TraktMyYear.Api.http](src/TraktMyYear.Api/TraktMyYear.Ap
 dotnet test TraktMyYear.slnx
 ```
 
+Dashboard behavior tests require Node.js 18 or newer:
+
+```powershell
+npm ci --prefix tests\TraktMyYear.FrontendTests
+npm test --prefix tests\TraktMyYear.FrontendTests
+```
+
 ## License
 
 [MIT](LICENSE). 

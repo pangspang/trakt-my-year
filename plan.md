@@ -27,8 +27,9 @@ The repository now contains a working local vertical slice rather than only a pr
   applies a configured time zone, and caches normalized year reviews in memory.
 - Versioned year-review endpoints support overviews, sorting, paging, refresh, deterministic top lists,
   and CSV exports.
-- A static browser dashboard provides year selection, sortable movie/show tables, refresh, top lists,
-  CSV downloads, and connection management.
+- A static browser dashboard provides year selection, rating-default Movies / Shows tabs,
+  automatic full-collection loading, refresh, readable top lists, four Simkl/Rewind downloads,
+  and connection management.
 - OpenAPI output, checked-in HTTP examples, and automated unit/integration test projects are present.
 
 The current implementation supports multiple Trakt accounts in one process, with account-scoped
@@ -74,7 +75,7 @@ carried into the next three slices.
 ### Next planned work
 
 - Concurrent multi-user login and account isolation, without a database (Slice 4).
-- Usability and visual improvements to the existing dashboard (Slice 5).
+- Complete the remaining manual release checks for the implemented Slice 5 dashboard.
 - SQL persistence for user-scoped tokens and review snapshots (Slice 6).
 
 ### Deferred beyond the next three slices
@@ -870,28 +871,177 @@ operational capacity claims explicitly gated on the checks above.
 
 ### Slice 5 - Improve the existing application UI (after Slice 4)
 
-**Goal:** make the API-served dashboard clearer, more polished, and easier to use while preserving
-the multi-user isolation and existing review/export features.
+**Goal:** make the existing dashboard a simple, export-first tool. Keep review membership,
+counts, ratings, sorting, top lists, export contents, and account isolation unchanged; improve
+how users reach and understand them.
 
-- Improve the existing `src/TraktMyYear.Api/wwwroot/` dashboard rather than starting a separate
-  frontend or requiring a framework/build pipeline.
-- Establish a consistent visual hierarchy, typography, spacing, navigation, and responsive layout
-  for year selection, overview metrics, movie/show browsing, title details, and top lists.
-- Make the connected account and logout action clear; handle login-required and expired-session
-  states without showing a previous user's data.
-- Improve sorting/paging feedback, refresh feedback, and export format labels/help. Preserve
-  CSV, Simkl CSV/ZIP, and Rewind JSON options and explain their distinct semantics.
-- Provide clear loading, empty, stale-cache, rate-limit, and upstream-error states, with actionable
-  retry/reconnect behavior rather than silent failures.
-- Support keyboard navigation, visible focus, accessible labels/contrast, reduced motion, and
-  narrow mobile layouts. Handle missing posters, ratings, and synopsis gracefully.
-- Keep the file-fed Personal Rewind companion separate; do not turn it into an authenticated
-  API client or include an unrelated redesign in this slice.
+#### Confirmed UX direction (2026-11-28)
 
-**Exit gate:** verify desktop and mobile layouts, keyboard access, and all loading/error/empty
-states. Two logged-in accounts can independently browse, sort, page, refresh, inspect titles,
-and download each export through the updated dashboard. Existing API/data contracts and
-multi-user tests remain passing; document any intentional UX changes.
+- Minimal design: neutral surfaces, clean system typography, restrained borders, a muted purple
+  accent (not green), and consistent spacing. Follow the device's light/dark setting; no theme
+  picker needed.
+- Desktop-first, with a usable narrow-screen layout rather than a separate mobile experience.
+- Separate Movies / Shows tabs and one full-width compact list. Show title, personal rating,
+  and watched date; keep existing Trakt title links. Do not add poster cards or synopsis panels.
+- Four independent export buttons near the top, before the title list, with no sticky bar:
+  **SIMKL - Movies**, **SIMKL - Series**, **Personal Rewind - Movies**, and
+  **Personal Rewind - Series**. Keep each download explicitly scoped to its button, independent
+  of the browsing tab.
+- Do not offer ordinary spreadsheet CSV in the dashboard; the user does not use it.
+- Keep on-page copy minimal: remove promotional/helper paragraphs and put a GitHub repository
+  link in the footer. Document export privacy details in the README rather than adding more page
+  instructions.
+- The overview has three cards labelled **Watched**, **Rated**, and **Loaded**, scoped to the active
+  collection. Counts appear after all pages load, never as misleading partial totals. Loaded uses
+  the same font size as the counts and displays the full datetime using browser defaults. All
+  dashboard dates use browser-default formatting, without forced separators or clock settings.
+  Do not show the other media type's count while browsing the active collection.
+- The heading uses the loaded year (for example, "2026, watched."). Label the download section
+  "Export" and do not repeat the calendar year or completed "... titles loaded" text inside the
+  table. Keep progress and error/retry messages visible only when needed.
+- Both lists default to **Highest rated** (personal rating, descending).
+- Automatically load every page into one list: no 100-title collection cap, numbered pages,
+  "Load more" button, or infinite-scroll requirement.
+- Prioritize title scanning, understandable export labels/help, and loading/refresh/error feedback.
+
+#### Layout and core workflows
+
+1. **Compact header:** app name, connected account, and connection management. Show Connect
+   only when needed. Retain account-wide disconnect semantics and explain that it affects all
+   app devices; confirm this destructive action before submitting it. Vertically align the
+   connection status with an outlined Disconnect button; keep them together on narrow screens.
+2. **Year controls:** clearly labelled calendar-year input, Load year, and secondary Refresh data.
+   Start with the current calendar year instead of a hard-coded year. Validate against existing
+   API limits. Keep the loaded year distinct from an edited input until the new year is applied.
+3. **Four downloads:** place the four clearly named export buttons near the top. Their movie/show
+   target does not change when the browsing tab changes. Keep export semantics in the README
+   instead of adding helper paragraphs to the page.
+4. **Compact overview:** show the active tab's watched count, rated count, and data-loaded date,
+   clearly associated with the loaded year. Counts are complete collection totals, not the
+   currently loaded rows.
+5. **Active collection:** heading with total count, independent sort selection for each media
+   type, loading/completeness feedback, and a readable full-width table. Preserve supported
+   title/rating/watched/rated sorting and directions; keep top-list access as a secondary action.
+
+On narrow screens, controls wrap in reading order and title text can wrap. Keep downloads above
+the list and avoid page-level horizontal scrolling. Use proper headings, table headers, tab
+semantics/keyboard interaction, visible focus, accessible status messages, and reduced motion.
+Check both light and dark contrast; do not communicate state only through colour.
+
+#### All titles, not just the first 100
+
+The current dashboard requests only `page=1&pageSize=100`. The application already supports
+pagination with `TotalCount`, `Page`, `PageSize`, and `GeneratedAt`; 100 is a per-request safety
+limit, not a total collection limit. Keep that API contract and safeguard unchanged.
+
+- Fetch the active collection's first page, then automatically fetch successive pages in order
+  until its reported total is loaded. Render rows progressively in the same list, with feedback
+  such as "Loaded 100 of 243 movies". Do not eagerly fetch the inactive collection just to export it.
+- Keep UI work responsive between batches and avoid rebuilding the whole table for every page.
+  No arbitrary client-side collection cap or replacement download-only workflow.
+- Keep each media type's sort and loaded rows while switching tabs within the same account/year.
+  Changing its sort restarts that collection at page 1 using existing server-side ordering.
+- Bind every request/result to account, loaded year, media type, sort, and view generation.
+  Cancel obsolete work where possible and always discard obsolete responses. Year changes,
+  refresh, disconnect, session expiry, and account changes invalidate affected collection state.
+- Reject inconsistent pagination or a changed snapshot rather than mixing datasets. A failed
+  later page must show "incomplete" with loaded/total counts and an explicit retry; never label
+  partial results as the full collection or retry indefinitely.
+- Export endpoints already download all matching titles. Export must not depend on waiting for
+  every table page, nor serialize the browser's potentially incomplete list.
+
+#### Export-first behaviour and feedback
+
+- Keep each button's media type and format fixed. Tie export scope to the committed year, not an
+  unapplied year input. Capture the selected year when download starts; later year changes cannot
+  relabel its result.
+- Document formats briefly: Personal Rewind JSON is for the separate file-fed viewer; Simkl import
+  uses selected-year history and current-rating enrichment and can therefore differ from the
+  displayed review.
+- Explain that large Simkl exports arrive as ZIP files containing separate importable CSV parts.
+  Preserve file contents, filenames, MIME types, sorting, and existing endpoint contracts.
+- Show preparing/downloading feedback and prevent duplicate submissions for the same active
+  download. Handle unsuccessful responses as errors, not downloaded error documents or a
+  navigation to raw API output. Preserve valid download filenames and clean up client resources.
+- Preserve the existing top-rated feature as a secondary action, not a competing primary
+  workflow. Present its existing results readably without adding ranking rules or new filters.
+- Document that downloaded files contain personal viewing data and disconnect cannot revoke them.
+  Do not add automatic uploads, sharing, combined movie/show archives, or export enrichment.
+
+Distinguish initial loading, complete empty results, partial page failures, refresh in progress,
+refresh failure, export failure, upstream failure, rate limiting, and expired sessions. Display the
+snapshot's `GeneratedAt` as "Data loaded at"; do not invent a freshness guarantee or stale threshold
+that the API does not provide. Retained rows after a failed refresh must be marked as previous data.
+Offer explicit retry or reconnect as appropriate; do not automatically retry rate-limited requests
+in a loop. A `401`, account switch, or disconnect clears private rows, counts, pending work, and
+download targets immediately. Hide/disable private actions when disconnected.
+
+#### Implementation sequence
+
+1. **Page structure and styling:** implement the compact hierarchy, device theme, tabs, and four
+   top download buttons in the API-served dashboard. Retain plain HTML/CSS/JavaScript; no separate
+   app, framework, or frontend build pipeline. Split static files only where this improves readability.
+2. **Collection loading:** introduce account/year/media/sort-scoped state and automatic pagination,
+   progressive rendering, cancellation/discard protection, completeness reporting, and retry.
+3. **Downloads and operation states:** wire the four download buttons to existing endpoints, then
+   finish refresh, connection, top-list, and error feedback. Keep all authentication/CSRF behaviour.
+4. **Verification and documentation:** add focused automated frontend coverage for the changed
+   workflows using synthetic responses and existing tooling where suitable. Update dashboard
+   usage documentation, including the four explicit download buttons and automatic
+   full-collection loading.
+   Do not redesign or authenticate the Personal Rewind companion.
+
+#### Acceptance checks and exit gate
+
+- With synthetic collections of 0, 1, 100, 101, and 243 titles, the final row count and unique IDs
+  exactly match the API total. The 243-title case loads three pages without another user action.
+  Repeat the multi-page check for both media types and a non-default sort.
+- A failed second page exposes incomplete state and retry; retry completes without duplicate
+  rows. Inconsistent totals/snapshot metadata do not silently produce a mixed collection.
+- Slow responses during sort/year changes, tab switches, refresh, disconnect, expiry, and account
+  changes never attach rows or downloads to the wrong scope or restore cleared private data.
+- All four buttons target the expected year, format, and media type regardless of the active tab.
+  Each downloads the full collection even when browsing is still loading or incomplete; verify
+  filenames, response types, and contents. Exercise a multi-part Simkl ZIP and explicit
+  download-error/reconnect feedback.
+- Both tabs initially request `rating,desc`; changing one list's sort does not change the other.
+- Watched and Rated counts reflect the active tab only; neither view shows inactive media counts.
+- Editing the year without loading it cannot change export scope or the displayed dataset.
+- Two independent synthetic-account sessions can browse beyond 100 titles, sort, refresh, use
+  top lists, and download every format without cross-account effects. Existing API response shapes,
+  aggregation/export semantics, and multi-user tests remain passing.
+- Check desktop and narrow mobile layouts, device light/dark themes, keyboard-only workflows,
+  reduced motion, missing ratings/dates, and every loading/error/empty state above. With a
+  1,000-title synthetic collection, verify progressive loading keeps tabs and controls usable.
+- Exports are visible before the list at initial desktop/mobile load and scroll away normally.
+  Page copy stays minimal and the footer links to the repository.
+  No poster/detail redesign, SQL work, new search/filter functionality, or new export contracts
+  are required. Document intentional UX changes; do not claim manual/live checks not performed.
+
+**Exit gate:** all acceptance checks above pass, focused frontend tests and applicable existing
+backend tests pass, and desktop/mobile accessibility and download smoke checks are recorded.
+Slice 4's outstanding private-HTTPS/manual operational gates remain separate prerequisites for
+deployment claims; UI work does not mark them completed.
+
+#### Implementation status and verification (2026-11-28)
+
+- Implemented the purple device-themed dashboard, favicon header logo, loaded-year heading,
+  four fixed export buttons, watched/rated/loaded metrics, rating-default tabs, GitHub footer,
+  complete automatic pagination, readable HTTP errors, refresh/retry feedback, and private-data
+  clearing. The ordinary CSV endpoint remains unchanged but is no longer offered in the UI.
+- All 25 DOM-based frontend tests pass, including 0/1/100/101/243/1,000-title collections,
+  transient-page retry, snapshot changes, duplicates, obsolete responses, account switching,
+  session expiry, captured download scope, Simkl ZIP responses, and HTML error bodies.
+  The existing backend suite passed 47 unit and 22 integration tests; backend code is unchanged.
+- Verified the actual app serves the dashboard and assets at `http://localhost:5000/`. Browser
+  checks used synthetic data: 243 movies and 101 shows load completely and restore correctly
+  when switching tabs. Light/dark layouts at 320, 360, 768, and 1,280 pixels have no page-level
+  horizontal overflow, with exports visible in the initial 800-pixel-high viewport. Keyboard tab
+  switching, visible focus, reduced-motion styling, and the favicon logo were checked. The tested
+  text/background palette pairs have minimum contrast ratios of 4.78 (light) and 7.65 (dark).
+- Manual two-account browser checks and live end-to-end import/viewing checks for downloaded
+  Simkl/Personal Rewind files remain release gates. Synthetic download tests do not certify a
+  live Simkl import, a full accessibility audit, or private-HTTPS production readiness.
 
 ### Slice 6 - SQL persistence (after Slice 5)
 
@@ -937,7 +1087,10 @@ The in-memory mode still runs without database configuration; all applicable sec
 - Slice 4: verify the stable Trakt identity contract and finalize measured memory/resource limits.
   Session lifetime, same-account multi-session handling, disconnect scope, and in-flight behavior
   are confirmed above; enforce them through atomic lifecycle operations and tests.
-- Slice 5: visual direction and prioritized usability problems before substantial UI changes.
+- Slice 5: visual direction, export-first hierarchy, four fixed download targets, rating-default
+  sorting, collection-scoped counts, favicon logo, GitHub footer, readable errors, and
+  automatic all-page browsing are confirmed in Section 10. Verify the concrete acceptance checks
+  during implementation; no design examples are required to begin.
 - Slice 6: SQL provider/deployment, key management, retention/deletion policy, L1 caching,
   and whether browser sessions survive restart.
 - Export follow-ups: verify the remaining manual Trakt/Simkl/Personal Rewind gates. Optional
@@ -949,7 +1102,8 @@ The in-memory mode still runs without database configuration; all applicable sec
   isolation checks, and the private HTTPS host/proxy details before deployment verification.
   Use synthetic account data in automated tests and never commit account exports. No credentials
   or host changes are required just to prepare this plan.
-- Slice 5: preferred visual direction or examples and the most important usability pain points.
+- Slice 5: no further design input is required to begin. Use the confirmed minimal, device-themed,
+  export-first direction above; use synthetic data for validation, not committed personal exports.
 - Slice 6: target SQL environment and operational requirements; supply connection credentials
   and protection keys only through supported secret configuration.
 
