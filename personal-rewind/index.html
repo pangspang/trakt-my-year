@@ -6,22 +6,23 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Personal Rewind - Your year, replayed</title>
-  <meta name="description" content="Your year, replayed. Celebrate your films, series, ratings, and month-by-month highlights with Personal Rewind.">
+  <meta name="description" content="Your year, replayed. Celebrate your films, series, ratings, and weekly or monthly highlights with Personal Rewind.">
   <meta name="theme-color" content="#0a0618">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Personal Rewind">
   <meta property="og:title" content="Personal Rewind - Your year, replayed.">
-  <meta property="og:description" content="Celebrate your films, series, ratings, and month-by-month highlights with Personal Rewind.">
+  <meta property="og:description" content="Celebrate your films, series, ratings, and weekly or monthly highlights with Personal Rewind.">
   <meta property="og:image" content="social-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Personal Rewind: Your year, replayed. A festive purple card with gold, pink, and cyan highlights and a month-by-month chart illustration.">
+  <meta property="og:image:alt" content="Personal Rewind: Your year, replayed. A glowing filmstrip journeys from a moonlit city to a sunset adventure and a cozy movie night.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Personal Rewind - Your year, replayed.">
-  <meta name="twitter:description" content="Celebrate your films, series, ratings, and month-by-month highlights with Personal Rewind.">
+  <meta name="twitter:description" content="Celebrate your films, series, ratings, and weekly or monthly highlights with Personal Rewind.">
   <meta name="twitter:image" content="social-preview.png">
-  <meta name="twitter:image:alt" content="Personal Rewind: Your year, replayed. A festive purple card with gold, pink, and cyan highlights and a month-by-month chart illustration.">
+  <meta name="twitter:image:alt" content="Personal Rewind: Your year, replayed. A glowing filmstrip journeys from a moonlit city to a sunset adventure and a cozy movie night.">
   <link rel="stylesheet" href="css/rewind.css">
 </head>
 <body>
@@ -51,9 +52,24 @@
       <section class="metrics" aria-label="Year in numbers" id="metrics"></section>
 
       <section class="panel" aria-labelledby="monthsTitle">
-        <h2 id="monthsTitle">Your year, month by month</h2>
-        <div id="months" class="months" role="img" aria-label="Titles watched per month"></div>
-        <p class="legend"><i class="dot film"></i> Films <i class="dot series"></i> Series</p>
+        <div class="activity-head">
+          <h2 id="monthsTitle">Films, month by month</h2>
+          <div class="activity-controls">
+            <div id="quarterNav" class="quarter-nav" role="group" aria-label="Choose a quarter" hidden>
+              <button type="button" value="1" aria-label="Quarter 1" aria-pressed="true">1</button>
+              <button type="button" value="2" aria-label="Quarter 2" aria-pressed="false">2</button>
+              <button type="button" value="3" aria-label="Quarter 3" aria-pressed="false">3</button>
+              <button type="button" value="4" aria-label="Quarter 4" aria-pressed="false">4</button>
+            </div>
+            <select id="activityPeriod" aria-label="Group film activity">
+              <option value="month">Per month</option>
+              <option value="week">Per week</option>
+            </select>
+          </div>
+        </div>
+        <div class="activity-scroll" tabindex="0" role="region" aria-labelledby="monthsTitle">
+          <div id="months" class="months" role="img" aria-label="Films watched per month"></div>
+        </div>
       </section>
 
       <section class="collection" aria-labelledby="collectionTitle">

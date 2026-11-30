@@ -115,6 +115,115 @@ test('owner heading is a trimmed possessive and optional', () => {
   assert.equal(Data.ownerHeading(42), null);
 });
 
+test('normalizes scheme-less Trakt posters without accepting unsafe URLs', () => {
+  const urls = [
+    'media.trakt.tv/movies/1006226/medium/poster.webp',
+    '//media.trakt.tv/shows/42/medium/poster.webp',
+    'https://images.example/poster.jpg',
+    'javascript:alert(1)', 'data:image/png,x', '/poster.jpg', null
+  ];
+  const titles = Data.validateFile(valid({ titles: urls.map((posterUrl, i) => ({ title: String(i), posterUrl })) })).file.titles;
+  assert.deepEqual(titles.map(t => t.posterUrl), [
+    'https://media.trakt.tv/movies/1006226/medium/poster.webp',
+    'https://media.trakt.tv/shows/42/medium/poster.webp',
+    'https://images.example/poster.jpg', null, null, null, null
+  ]);
+  assert.equal(Data.safeUrl(urls[0]), null);
+});
+
+test('film activity excludes series and undated/out-of-year films, and clips Monday weeks', () => {
+  const films = Data.validateFile(valid({ titles: [
+    { title: 'Jan 1', watchedAt: '2026-01-01T12:00:00Z' },
+    { title: 'Sunday', watchedAt: '2026-01-04T12:00:00Z' },
+    { title: 'Monday', watchedAt: '2026-01-05T12:00:00Z' },
+    { title: 'Also Monday', watchedAt: '2026-01-05T13:00:00Z' },
+    { title: 'Dec 31', watchedAt: '2026-12-31T12:00:00Z' },
+    { title: 'Unknown' },
+    { title: 'Outside', watchedAt: '2025-12-31T12:00:00Z' }
+  ] })).file.titles;
+  const series = Data.validateFile(valid({ mediaType: 'series', titles: [{ title: 'Series', watchedAt: '2026-01-06T12:00:00Z' }] })).file.titles;
+  const activity = Data.computeFilmActivity(films.concat(series), 'UTC', 2026);
+  assert.equal(activity.months[0].count, 4);
+  assert.equal(activity.months[11].count, 1);
+  assert.equal(activity.weeks.length, 53);
+  assert.equal(activity.weeks[0].start.toISOString(), '2026-01-01T00:00:00.000Z');
+  assert.equal(activity.weeks[0].end.toISOString(), '2026-01-04T00:00:00.000Z');
+  assert.equal(activity.weeks[0].count, 2);
+  assert.equal(activity.weeks[1].count, 2);
+  assert.equal(activity.weeks.at(-1).end.toISOString(), '2026-12-31T00:00:00.000Z');
+  assert.equal(activity.weeks.reduce((sum, p) => sum + p.count, 0), 5);
+  assert.equal(activity.watchingDays, 4);
+  assert.equal(activity.longestStreak, 2);
+  assert.equal(activity.excluded, 2);
+});
+
+test('film days and streaks use local dates across months, DST, and year boundaries', () => {
+  const titles = Data.validateFile(valid({ titles: [
+    { title: 'Local new year', watchedAt: '2025-12-31T23:30:00Z' },
+    { title: 'Saturday', watchedAt: '2026-03-28T12:00:00Z' },
+    { title: 'DST Sunday', watchedAt: '2026-03-29T12:00:00Z' },
+    { title: 'Monday', watchedAt: '2026-03-30T12:00:00Z' },
+    { title: 'Tuesday', watchedAt: '2026-03-31T12:00:00Z' },
+    { title: 'April locally', watchedAt: '2026-03-31T22:30:00Z' },
+    { title: 'Next local year', watchedAt: '2026-12-31T23:30:00Z' }
+  ] })).file.titles;
+  const activity = Data.computeFilmActivity(titles, 'Europe/Amsterdam', 2026);
+  assert.equal(activity.months[0].count, 1);
+  assert.equal(activity.months[2].count, 4);
+  assert.equal(activity.months[3].count, 1);
+  assert.equal(activity.watchingDays, 6);
+  assert.equal(activity.longestStreak, 5);
+  assert.equal(activity.excluded, 1);
+  const empty = Data.computeFilmActivity([], 'UTC', 2026);
+  assert.equal(empty.watchingDays, 0);
+  assert.equal(empty.longestStreak, 0);
+  assert.ok(empty.weeks.every(p => p.count === 0));
+  assert.equal(Data.computeFilmActivity([], 'UTC', 2012).weeks.length, 54);
+});
+
+test('quarter weeks split boundary weeks by local date without changing annual statistics', () => {
+  const titles = Data.validateFile(valid({ titles: [
+    { title: 'January', watchedAt: '2026-01-01T12:00:00Z' },
+    { title: 'March locally', watchedAt: '2026-03-31T21:30:00Z' },
+    { title: 'April locally', watchedAt: '2026-03-31T22:30:00Z' },
+    { title: 'June locally', watchedAt: '2026-06-30T21:30:00Z' },
+    { title: 'July locally', watchedAt: '2026-06-30T22:30:00Z' },
+    { title: 'September locally', watchedAt: '2026-09-30T21:30:00Z' },
+    { title: 'October locally', watchedAt: '2026-09-30T22:30:00Z' },
+    { title: 'December', watchedAt: '2026-12-31T12:00:00Z' }
+  ] })).file.titles;
+  const annual = Data.computeFilmActivity(titles, 'Europe/Amsterdam', 2026);
+  let quarterlyTotal = 0;
+  for (let quarter = 1; quarter <= 4; quarter++) {
+    const activity = Data.computeFilmActivity(titles, 'Europe/Amsterdam', 2026, quarter);
+    const weeks = activity.weeks;
+    assert.equal(weeks[0].start.getTime(), Date.UTC(2026, (quarter - 1) * 3, 1));
+    assert.equal(weeks.at(-1).end.getTime(), Date.UTC(2026, quarter * 3, 0));
+    assert.equal(weeks[0].count, 1);
+    assert.equal(weeks.at(-1).count, 1);
+    assert.equal(weeks.reduce((sum, p) => sum + p.count, 0), 2);
+    for (let i = 1; i < weeks.length; i++) {
+      assert.equal(weeks[i].start.getUTCDay(), 1);
+      assert.equal(weeks[i].start.getTime() - weeks[i - 1].end.getTime(), 86400000);
+    }
+    assert.deepEqual(activity.months, annual.months);
+    assert.equal(activity.longestStreak, 2);
+    assert.equal(activity.excluded, 0);
+    quarterlyTotal += weeks.reduce((sum, p) => sum + p.count, 0);
+  }
+  assert.equal(quarterlyTotal, annual.weeks.reduce((sum, p) => sum + p.count, 0));
+});
+
+test('empty leap-year quarters still cover each day with zero-count weeks', () => {
+  const firstQuarter = Data.computeFilmActivity([], 'UTC', 2012, 1);
+  assert.equal(firstQuarter.weeks[0].start.toISOString(), '2012-01-01T00:00:00.000Z');
+  assert.equal(firstQuarter.weeks[0].end.toISOString(), '2012-01-01T00:00:00.000Z');
+  assert.equal(firstQuarter.weeks.at(-1).end.toISOString(), '2012-03-31T00:00:00.000Z');
+  assert.equal(firstQuarter.weeks.reduce((days, p) => days + (p.end - p.start) / 86400000 + 1, 0), 91);
+  assert.ok(firstQuarter.weeks.every(p => p.count === 0));
+  assert.equal(firstQuarter.longestStreak, 0);
+});
+
 test('manifest entries must be same-origin relative json paths', () => {
   const base = 'https://example.com/rewind/';
   assert.equal(Data.resolveManifestEntry('data/2026-films.json', base), 'https://example.com/rewind/data/2026-films.json');

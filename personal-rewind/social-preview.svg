@@ -1,41 +1,94 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <title>Personal Rewind - Your year, replayed.</title>
+  <desc>A glowing filmstrip journeys from a moonlit city to a sunset adventure and a cozy movie night, celebrating the stories worth revisiting.</desc>
   <defs>
-    <radialGradient id="sky"><stop stop-color="#321451"/><stop offset="1" stop-color="#0a0618"/></radialGradient>
-    <linearGradient id="title"><stop stop-color="#ffcf5a"/><stop offset=".4" stop-color="#ff3d9a"/><stop offset=".7" stop-color="#8b5cff"/><stop offset="1" stop-color="#3de8ff"/></linearGradient>
-    <linearGradient id="films" x2="0" y2="1"><stop stop-color="#ff3d9a"/><stop offset="1" stop-color="#8b5cff"/></linearGradient>
-    <linearGradient id="series" x2="0" y2="1"><stop stop-color="#3de8ff"/><stop offset="1" stop-color="#3d8bff"/></linearGradient>
+    <radialGradient id="sky" cx=".5" cy="0" r="1"><stop stop-color="#261044"/><stop offset="1" stop-color="#0a0618"/></radialGradient>
+    <radialGradient id="pinkGlow"><stop stop-color="#ff3d9a" stop-opacity=".18"/><stop offset="1" stop-color="#ff3d9a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="cyanGlow"><stop stop-color="#3de8ff" stop-opacity=".12"/><stop offset="1" stop-color="#3de8ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="title"><stop stop-color="#ffcf5a"/><stop offset=".35" stop-color="#ff3d9a"/><stop offset=".7" stop-color="#8b5cff"/><stop offset="1" stop-color="#3de8ff"/></linearGradient>
+    <linearGradient id="replay"><stop stop-color="#ff3d9a"/><stop offset="1" stop-color="#8b5cff"/></linearGradient>
+    <linearGradient id="citySky" x2="0" y2="1"><stop stop-color="#23355a"/><stop offset="1" stop-color="#663054"/></linearGradient>
+    <linearGradient id="sunset" x2="0" y2="1"><stop stop-color="#7b3a75"/><stop offset=".6" stop-color="#e87a83"/><stop offset="1" stop-color="#ffcf5a"/></linearGradient>
+    <linearGradient id="screen" x2="1" y2="1"><stop stop-color="#8b5cff"/><stop offset=".5" stop-color="#3a5799"/><stop offset="1" stop-color="#3de8ff"/></linearGradient>
+    <pattern id="sprockets" width="32" height="8" patternUnits="userSpaceOnUse">
+      <rect width="14" height="8" rx="3" fill="#a99fc7" fill-opacity=".3"/>
+    </pattern>
+    <clipPath id="cityFrame"><rect x="92" y="364" width="320" height="164" rx="12"/></clipPath>
+    <clipPath id="adventureFrame"><rect x="440" y="364" width="320" height="164" rx="12"/></clipPath>
+    <clipPath id="homeFrame"><rect x="788" y="364" width="320" height="164" rx="12"/></clipPath>
   </defs>
   <rect width="1200" height="630" fill="url(#sky)"/>
-  <g fill="#f6f1ff" opacity=".65">
-    <circle cx="80" cy="94" r="2"/><circle cx="1080" cy="86" r="3"/><circle cx="170" cy="270" r="2"/>
-    <circle cx="1030" cy="246" r="2"/><circle cx="70" cy="536" r="3"/><circle cx="1115" cy="544" r="2"/>
+  <ellipse cx="190" cy="340" rx="430" ry="340" fill="url(#pinkGlow)"/>
+  <ellipse cx="1060" cy="400" rx="420" ry="330" fill="url(#cyanGlow)"/>
+  <g fill="#f6f1ff" opacity=".5">
+    <circle cx="87" cy="83" r="2"/><circle cx="1095" cy="106" r="2"/>
+    <circle cx="44" cy="507" r="2"/><circle cx="1161" cy="590" r="2"/>
   </g>
-  <g fill="#ffcf5a"><path d="m204 68 5-12 5 12-5 12Z"/><path d="m1000 170 5-12 5 12-5 12Z"/></g>
-  <g fill="#3de8ff"><rect x="105" y="191" width="5" height="16" rx="2" transform="rotate(-25 105 191)"/><rect x="1090" y="340" width="5" height="16" rx="2" transform="rotate(30 1090 340)"/></g>
-  <g font-family="Segoe UI, sans-serif" text-anchor="middle">
-    <text x="600" y="92" fill="#ffcf5a" font-size="22" font-weight="700" letter-spacing="8">PERSONAL REWIND</text>
-    <text x="600" y="207" fill="url(#title)" font-size="100" font-weight="900" letter-spacing="-3">Your Rewind</text>
-    <text x="600" y="264" fill="#a99fc7" font-size="30">Your year, replayed.</text>
-    <rect x="150" y="311" width="900" height="238" rx="22" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".14"/>
-    <text x="600" y="353" fill="#f6f1ff" font-size="22" font-weight="600">Your year, month by month</text>
-    <g fill="url(#films)">
-      <rect x="198" y="431" width="44" height="62" rx="5"/><rect x="267" y="405" width="44" height="88" rx="5"/>
-      <rect x="336" y="446" width="44" height="47" rx="5"/><rect x="405" y="414" width="44" height="79" rx="5"/>
-      <rect x="474" y="390" width="44" height="103" rx="5"/><rect x="543" y="439" width="44" height="54" rx="5"/>
-      <rect x="612" y="421" width="44" height="72" rx="5"/><rect x="681" y="399" width="44" height="94" rx="5"/>
-      <rect x="750" y="432" width="44" height="61" rx="5"/><rect x="819" y="417" width="44" height="76" rx="5"/>
-      <rect x="888" y="405" width="44" height="88" rx="5"/><rect x="957" y="379" width="44" height="114" rx="5"/>
-    </g>
-    <g fill="url(#series)">
-      <rect x="198" y="466" width="44" height="27"/><rect x="267" y="453" width="44" height="40"/>
-      <rect x="336" y="471" width="44" height="22"/><rect x="405" y="459" width="44" height="34"/>
-      <rect x="474" y="444" width="44" height="49"/><rect x="543" y="466" width="44" height="27"/>
-      <rect x="612" y="459" width="44" height="34"/><rect x="681" y="451" width="44" height="42"/>
-      <rect x="750" y="464" width="44" height="29"/><rect x="819" y="457" width="44" height="36"/>
-      <rect x="888" y="451" width="44" height="42"/><rect x="957" y="440" width="44" height="53"/>
-    </g>
-    <text x="600" y="528" fill="#a99fc7" font-size="18"><tspan fill="#ff3d9a">Films</tspan> + <tspan fill="#3de8ff">Series</tspan> + <tspan fill="#ffcf5a">Your favorites</tspan></text>
-    <text x="600" y="598" fill="#a99fc7" font-size="22">A whole year of watching. One colorful rewind.</text>
+  <g font-family="Segoe UI, sans-serif">
+    <rect x="68" y="60" width="56" height="56" rx="14" fill="url(#replay)"/>
+    <path d="m94 76-15 12 15 12Zm18 0L97 88l15 12Z" fill="#f6f1ff"/>
+    <text x="142" y="100" fill="#f6f1ff" font-size="30" font-weight="700">Personal <tspan fill="#ffcf5a">Rewind</tspan></text>
+    <text x="68" y="232" fill="url(#title)" font-size="78" font-weight="900" letter-spacing="-2">Your year, replayed.</text>
+    <text x="70" y="281" fill="#a99fc7" font-size="26">The stories you watched. The moments you kept.</text>
   </g>
+
+  <rect x="68" y="332" width="1064" height="228" rx="22" fill="#150b33" fill-opacity=".8" stroke="#f6f1ff" stroke-opacity=".16"/>
+  <rect x="96" y="344" width="1008" height="8" fill="url(#sprockets)"/>
+  <rect x="96" y="544" width="1008" height="8" fill="url(#sprockets)"/>
+
+  <g clip-path="url(#cityFrame)">
+    <rect x="92" y="364" width="320" height="164" fill="url(#citySky)"/>
+    <circle cx="354" cy="393" r="18" fill="#ffcf5a"/>
+    <g fill="#3de8ff" fill-opacity=".6">
+      <circle cx="132" cy="386" r="1.5"/><circle cx="259" cy="380" r="1.5"/><circle cx="307" cy="409" r="1.5"/>
+    </g>
+    <path d="M92 430h44v98H92Zm51 22h45v76h-45Zm54-42h46v118h-46Zm65 39h45v79h-45Zm52-24h48v103h-48Zm56 37h42v66h-42Z" fill="#1c1432"/>
+    <g fill="#ffcf5a" fill-opacity=".7">
+      <path d="M103 443h9v12h-9Zm17 0h9v12h-9Zm-17 23h9v12h-9Zm17 0h9v12h-9Z"/>
+      <path d="M207 424h9v12h-9Zm17 0h9v12h-9Zm-17 23h9v12h-9Zm17 0h9v12h-9Z"/>
+      <path d="M326 439h9v12h-9Zm17 0h9v12h-9Zm-17 23h9v12h-9Zm17 0h9v12h-9Z"/>
+    </g>
+    <path d="M92 500h320v28H92Z" fill="#100d23"/>
+    <path d="m235 528 17-37 20 37Z" fill="#ff3d9a" fill-opacity=".25"/>
+    <circle cx="253" cy="474" r="5" fill="#0a0618"/>
+    <path d="m250 481-3 16m8-16 5 16m-10-8 11-1" fill="none" stroke="#0a0618" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <g clip-path="url(#adventureFrame)">
+    <rect x="440" y="364" width="320" height="164" fill="url(#sunset)"/>
+    <circle cx="622" cy="408" r="32" fill="#ffcf5a" fill-opacity=".85"/>
+    <path d="m440 487 82-69 77 79 73-65 88 68v28H440Z" fill="#714376"/>
+    <path d="m440 512 109-61 66 55 64-33 81 36v19H440Z" fill="#362246"/>
+    <path d="M440 524q77-30 137-11t183-5v20H440Z" fill="#201530"/>
+    <path d="M631 528q-35-16-30-24t-15-15" fill="none" stroke="#ffcf5a" stroke-opacity=".7" stroke-width="4"/>
+    <circle cx="573" cy="481" r="5" fill="#150b33"/>
+    <path d="m570 488-3 18m9-18 4 18m-10-10-8-4" fill="none" stroke="#150b33" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="591" cy="484" r="5" fill="#150b33"/>
+    <path d="m588 491-2 17m8-17 4 17m-7-12 11-6" fill="none" stroke="#150b33" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <g clip-path="url(#homeFrame)">
+    <rect x="788" y="364" width="320" height="164" fill="#21133c"/>
+    <ellipse cx="948" cy="442" rx="150" ry="100" fill="url(#cyanGlow)"/>
+    <rect x="824" y="377" width="244" height="104" rx="10" fill="#0a0618" stroke="#8b5cff" stroke-opacity=".6"/>
+    <rect x="832" y="385" width="228" height="87" rx="6" fill="url(#screen)"/>
+    <circle cx="1014" cy="405" r="12" fill="#ffcf5a"/>
+    <path d="m832 451 62-37 67 46 50-33 49 29v16H832Z" fill="#372354" fill-opacity=".8"/>
+    <path d="M788 509h320v19H788Z" fill="#130c26"/>
+    <rect x="818" y="483" width="256" height="39" rx="13" fill="#553466"/>
+    <circle cx="899" cy="464" r="12" fill="#100a21"/>
+    <circle cx="979" cy="466" r="12" fill="#100a21"/>
+    <path d="M875 506v-20q0-18 24-18t24 18v20Zm80 0v-18q0-18 24-18t24 18v18Z" fill="#100a21"/>
+    <rect x="818" y="504" width="256" height="22" rx="9" fill="#392044"/>
+  </g>
+
+  <g fill="none" stroke="#f6f1ff" stroke-opacity=".15">
+    <rect x="92" y="364" width="320" height="164" rx="12"/>
+    <rect x="440" y="364" width="320" height="164" rx="12"/>
+    <rect x="788" y="364" width="320" height="164" rx="12"/>
+  </g>
+  <circle cx="1095" cy="363" r="26" fill="#291839" stroke="#ffcf5a" stroke-opacity=".6"/>
+  <path d="m1095 349 4.5 9 10 1.5-7.3 7 1.8 10-9-4.8-9 4.8 1.8-10-7.3-7 10-1.5Z" fill="#ffcf5a"/>
+  <path d="m1147 304 3-8 3 8 8 3-8 3-3 8-3-8-8-3Z" fill="#ffcf5a" fill-opacity=".8"/>
+  <path d="m46 309 2-6 2 6 6 2-6 2-2 6-2-6-6-2Z" fill="#3de8ff" fill-opacity=".7"/>
 </svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 56 56">
+  <title>Personal Rewind</title>
+  <defs>
+    <linearGradient id="replay"><stop stop-color="#ff3d9a"/><stop offset="1" stop-color="#8b5cff"/></linearGradient>
+  </defs>
+  <rect width="56" height="56" rx="14" fill="url(#replay)"/>
+  <path d="m26 16-15 12 15 12Zm18 0L29 28l15 12Z" fill="#f6f1ff"/>
+</svg>

@@ -23,6 +23,13 @@
     return Number.isNaN(time) ? null : new Date(time);
   }
 
+  function safePosterUrl(value) {
+    if (typeof value === 'string' && /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}(?::\d+)?\//i.test(value)) {
+      value = 'https://' + value;
+    }
+    return safeUrl(value);
+  }
+
   function resolveTimeZone(value) {
     if (typeof value !== 'string') return 'UTC';
     try { new Intl.DateTimeFormat('en', { timeZone: value }); return value; } catch (e) { return 'UTC'; }
@@ -40,7 +47,7 @@
       watchedAt: parseDate(raw.watchedAt),
       ratedAt: parseDate(raw.ratedAt),
       rating: rating,
-      posterUrl: safeUrl(raw.posterUrl),
+      posterUrl: safePosterUrl(raw.posterUrl),
       traktUrl: safeUrl(raw.traktUrl),
       overview: typeof raw.overview === 'string' && raw.overview.trim() ? raw.overview.trim() : null
     };
@@ -179,6 +186,44 @@
     return sortTitles(titles.filter(function (t) { return t.rating !== null; }), 'rating').slice(0, limit);
   }
 
+  /** Optional quarter (1-4) limits weeks only; months and streaks remain year-wide. */
+  function computeFilmActivity(titles, timeZone, year, quarter) {
+    var dayMs = 86400000;
+    var start = Date.UTC(year, 0, 1), end = Date.UTC(year + 1, 0, 1);
+    var months = Array.from({ length: 12 }, function (_, i) {
+      return { start: new Date(Date.UTC(year, i, 1)), end: new Date(Date.UTC(year, i + 1, 0)), count: 0 };
+    });
+    var weekStart = quarter === undefined ? start : Date.UTC(year, (quarter - 1) * 3, 1);
+    var weekEnd = quarter === undefined ? end : Date.UTC(year, quarter * 3, 1);
+    var weeks = [];
+    var firstMonday = weekStart - ((new Date(weekStart).getUTCDay() + 6) % 7) * dayMs;
+    for (var monday = firstMonday; monday < weekEnd; monday += 7 * dayMs) {
+      weeks.push({ start: new Date(Math.max(weekStart, monday)), end: new Date(Math.min(weekEnd - dayMs, monday + 6 * dayMs)), count: 0 });
+    }
+    var formatter = new Intl.DateTimeFormat('en', { timeZone: timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });
+    var days = new Set();
+    var excluded = 0;
+    titles.forEach(function (title) {
+      if (title.mediaType !== 'film') return;
+      if (!title.watchedAt) { excluded++; return; }
+      var parts = {};
+      formatter.formatToParts(title.watchedAt).forEach(function (p) { parts[p.type] = p.value; });
+      var day = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+      if (day < start || day >= end) { excluded++; return; }
+      months[Number(parts.month) - 1].count++;
+      if (day >= weekStart && day < weekEnd) weeks[Math.floor((day - firstMonday) / (7 * dayMs))].count++;
+      days.add(day);
+    });
+    var orderedDays = Array.from(days).sort(function (a, b) { return a - b; });
+    var streak = 0, longestStreak = 0, previous = null;
+    orderedDays.forEach(function (day) {
+      streak = previous !== null && day - previous === dayMs ? streak + 1 : 1;
+      longestStreak = Math.max(longestStreak, streak);
+      previous = day;
+    });
+    return { months: months, weeks: weeks, watchingDays: days.size, longestStreak: longestStreak, excluded: excluded };
+  }
+
   /** Accepts only same-origin relative manifest entries. */
   function resolveManifestEntry(entry, baseUrl) {
     if (typeof entry !== 'string' || !entry.trim()) return null;
@@ -205,6 +250,7 @@
     filterTitles: filterTitles,
     sortTitles: sortTitles,
     computeStats: computeStats,
+    computeFilmActivity: computeFilmActivity,
     topRated: topRated,
     resolveManifestEntry: resolveManifestEntry,
     safeUrl: safeUrl

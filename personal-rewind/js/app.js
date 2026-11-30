@@ -4,7 +4,7 @@
 
   var Data = window.RewindData;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var state = { sources: [], library: null, year: null, query: '', sort: 'rating', heading: null };
+  var state = { sources: [], library: null, year: null, query: '', sort: 'rating', heading: null, period: 'month', quarter: 1 };
 
   var $ = function (selector) { return document.querySelector(selector); };
 
@@ -155,8 +155,9 @@
     if (!entry) return;
 
     var stats = Data.computeStats(entry.titles, entry.timeZone);
-    renderMetrics(stats);
-    renderMonths(stats, entry);
+    var activity = filmActivity(entry);
+    renderMetrics(stats, activity);
+    renderActivity(activity);
     renderLists(entry);
     if (celebrate) confetti();
   }
@@ -165,16 +166,24 @@
     return new Intl.DateTimeFormat(undefined, { month: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2000, index, 15)));
   }
 
-  function renderMetrics(stats) {
+  function filmActivity(entry) {
+    var file = entry.files.filter(function (f) { return f.mediaType === 'film'; })[0];
+    return Data.computeFilmActivity(file ? file.titles : [], file ? file.timeZone : entry.timeZone, entry.year, state.quarter);
+  }
+
+  function renderMetrics(stats, activity) {
     var box = $('#metrics');
     box.textContent = '';
     var film = stats.byType.film, series = stats.byType.series;
+    var peak = Math.max.apply(null, activity.months.map(function (p) { return p.count; }));
+    var busiest = activity.months.findIndex(function (p) { return p.count === peak; });
     var items = [
       { value: stats.films, label: 'Films watched' },
       { value: stats.series, label: 'Series watched' },
       { value: film.averageRating, label: 'Avg film rating', decimals: 1 },
       { value: series.averageRating, label: 'Avg series rating', decimals: 1 },
-      { text: stats.busiestMonth === null ? '-' : monthName(stats.busiestMonth, 'long'), label: 'Busiest month' + (stats.busiestMonth === null ? '' : ' (' + stats.busiestMonthCount + ' titles)') }
+      { text: peak ? monthName(busiest, 'long') : '-', label: 'Busiest film month' + (peak ? ' (' + peak + ' films)' : '') },
+      { value: activity.longestStreak, label: 'Longest film streak (days)' }
     ];
     items.forEach(function (item, i) {
       var card = el('div', item.text === undefined ? 'metric' : 'metric text');
@@ -201,32 +210,44 @@
     setTimeout(function () { node.textContent = target.toFixed(decimals); }, duration + 150);
   }
 
-  function renderMonths(stats) {
+  function renderActivity(activity) {
     var box = $('#months');
     box.textContent = '';
-    var max = Math.max.apply(null, stats.months.concat([1]));
+    var weekly = state.period === 'week';
+    var periods = weekly ? activity.weeks : activity.months;
+    var peak = Math.max.apply(null, periods.map(function (p) { return p.count; }));
+    var max = Math.max(peak, 1);
+    var peakIndex = peak ? periods.findIndex(function (p) { return p.count === peak; }) : -1;
+    box.classList.toggle('weekly', weekly);
+    $('#monthsTitle').textContent = weekly ? 'Films, week by week' : 'Films, month by month';
+    $('#quarterNav').hidden = !weekly;
+    $('#quarterNav').querySelectorAll('button').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(Number(button.value) === state.quarter));
+    });
+    box.style.setProperty('--periods', String(periods.length));
+    var descriptions = [];
     var bars = [];
-    stats.months.forEach(function (count, index) {
-      var column = el('div', 'month' + (index === stats.busiestMonth ? ' peak' : ''));
+    periods.forEach(function (period, index) {
+      var count = period.count;
+      var label = weekly ? shortDate(period.start, 'UTC') + ' - ' + shortDate(period.end, 'UTC') : monthName(index, 'long');
+      var column = el('div', 'month' + (index === peakIndex ? ' peak' : ''));
       column.appendChild(el('b', null, String(count)));
       var stack = el('div', 'bar');
       var films = el('i', 'seg film');
-      var series = el('i', 'seg series');
-      stack.appendChild(series);
       stack.appendChild(films);
       column.appendChild(stack);
-      column.appendChild(el('span', null, monthName(index, 'short')));
-      column.title = monthName(index, 'long') + ': ' + stats.byType.film.months[index] + ' films, ' + stats.byType.series.months[index] + ' series';
+      column.appendChild(el('span', null, weekly ? shortDate(period.start, 'UTC') : monthName(index, 'short')));
+      column.title = label + ': ' + count + (count === 1 ? ' film' : ' films');
+      descriptions.push(column.title);
       box.appendChild(column);
-      bars.push({ stack: stack, films: films, series: series,
-        height: count / max * 100, filmShare: count ? stats.byType.film.months[index] / count * 100 : 0 });
+      bars.push({ stack: stack, films: films, height: count / max * 100 });
     });
+    box.setAttribute('aria-label', 'Films watched per ' + state.period + (weekly ? ', quarter ' + state.quarter : '') + '. ' + descriptions.join('; '));
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         bars.forEach(function (b) {
           b.stack.style.setProperty('height', b.height + '%');
-          b.films.style.setProperty('height', b.filmShare + '%');
-          b.series.style.setProperty('height', (100 - b.filmShare) + '%');
+          b.films.style.setProperty('height', '100%');
         });
       });
     });
@@ -249,9 +270,12 @@
     if (title.posterUrl) {
       var img = document.createElement('img');
       img.alt = '';
-      img.loading = 'lazy';
+      img.loading = 'eager';
       img.referrerPolicy = 'no-referrer';
-      img.addEventListener('error', function () { img.remove(); });
+      img.addEventListener('error', function () {
+        img.remove();
+        poster.appendChild(el('small', 'poster-status', 'Poster unavailable'));
+      });
       img.src = title.posterUrl;
       poster.appendChild(img);
     }
@@ -318,7 +342,7 @@
       ['Type', kindLabel(title)],
       ['Released', title.year],
       ['Your rating', title.rating === null ? 'Not rated' : title.rating + ' / 10'],
-      ['Watched', formatDate(title.watchedAt, entry.timeZone) || 'No watch date'],
+      [title.mediaType === 'series' ? 'Last watched' : 'Watched', formatDate(title.watchedAt, entry.timeZone) || 'No watch date'],
       ['Rated on', formatDate(title.ratedAt, entry.timeZone)]
     ].forEach(function (pair) {
       if (pair[1] === null || pair[1] === undefined) return;
@@ -404,6 +428,18 @@
       state.sort = event.target.value;
       var entry = currentYear();
       if (entry) renderLists(entry);
+    });
+    $('#activityPeriod').addEventListener('change', function (event) {
+      state.period = event.target.value;
+      var entry = currentYear();
+      if (entry) renderActivity(filmActivity(entry));
+    });
+    $('#quarterNav').querySelectorAll('button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        state.quarter = Number(button.value);
+        var entry = currentYear();
+        if (entry) renderActivity(filmActivity(entry));
+      });
     });
     $('#detail').addEventListener('click', function (event) { if (event.target === event.currentTarget) event.currentTarget.close(); });
   }

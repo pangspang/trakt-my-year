@@ -43,10 +43,15 @@ If `manifest.json` is missing or empty, the viewer looks for `data/<year>-films.
 - Prominent GitHub project link above the year heading.
 - Year selector across all loaded years.
 - Headline numbers per type: films and series watched, average film and series rating, busiest
-  month. A month-by-month chart stacks films and series.
+  film month, and longest consecutive-day film streak.
+- Films-only activity chart with a **Per month / Per week** switch. In weekly view, use the
+  **1 / 2 / 3 / 4** buttons to select a calendar quarter (starting with quarter 1).
+  Weeks run Monday-Sunday and are clipped to the selected quarter, so boundary weeks count
+  only films watched within that quarter. Scroll horizontally on smaller screens.
 - Two side-by-side lists, **Films** and **Series**, showing every title (hundreds are fine),
   sorted by your rating (highest first, ties alphabetical). Search and re-sort (title, recently
-  watched, recently rated) from the toolbar. Click a row for the synopsis and Trakt link.
+  watched, recently rated) from the toolbar. Click a row for the poster, synopsis, and Trakt link.
+  Unreachable posters show a placeholder and "Poster unavailable".
 - Keyboard accessible, responsive (lists stack on small screens), and respects
   `prefers-reduced-motion` (no confetti or motion).
 - Clear messages for malformed, unsupported, or unreachable files; valid files still load.
@@ -54,7 +59,11 @@ If `manifest.json` is missing or empty, the viewer looks for `data/<year>-films.
 - If two files cover the same year and media type, the first is used and the duplicate is reported,
   so titles are never counted twice.
 
-Note: a series is counted in the month of its latest watch in that year.
+Series remain in totals, ratings, and lists but are excluded from activity statistics because the
+export contains only their latest watch, not episode history. Activity counts exported film titles,
+not individual plays or rewatches. Streaks use distinct local dates and cover the whole year,
+regardless of the selected quarter. Missing or out-of-year watch dates are excluded from activity.
+Busiest-month ties use the earliest month.
 
 ## JSON format (schema version 1)
 
@@ -85,10 +94,12 @@ Note: a series is counted in the month of its latest watch in that year.
 ```
 
 - `mediaType` is `film` or `series`. Year and media type are read from the contents, not the filename.
-- `timeZone` decides which month a watch counts toward. Unknown values fall back to UTC.
+- `timeZone` decides the local watch date used for months, weeks, quarters, and streaks.
+  Film activity uses the film export's time zone. Unknown values fall back to UTC.
 - Every title field except `title` may be `null`. Ratings are 0-10; invalid values are ignored.
-- Only `http(s)` links are used for posters and Trakt links. Entries without a title are skipped
-  and reported.
+- Only `http(s)` links are used for posters and Trakt links. Scheme-less poster URLs such as
+  `media.trakt.tv/movies/1006226/medium/poster.webp` are loaded over HTTPS.
+  Entries without a title are skipped and reported.
 - Unsupported `schemaVersion` values are rejected with a clear message.
 
 The export reflects the Trakt My Year dashboard dataset. A title rewatched in a later year may not
@@ -108,7 +119,10 @@ appear in the earlier year's file; see the main README for details.
 
 The HTML includes Open Graph and Twitter large-image metadata and a bundled 1200 x 630
 [`social-preview.png`](social-preview.png). Its purple background, gradient heading, gold highlights,
-and pink/cyan chart match the dashboard. This is a generic illustration, not anyone's viewing data.
+and cinematic filmstrip capture the viewer's look and feel without statistics or dashboard controls.
+The original illustration moves from a moonlit city to a sunset adventure and a cozy movie night:
+the stories you watched and the moments you kept. It contains no viewing data.
+The [`favicon.svg`](favicon.svg) reuses the preview's gradient rewind icon for browser tabs.
 
 When publishing, change `og:image` and `twitter:image` in [`index.html`](index.html) to the
 absolute public HTTPS URL of the PNG, including the hosting subfolder if applicable.
@@ -131,4 +145,5 @@ npm test
 ```
 
 The tests cover validation, null handling, URL safety, multi-year grouping, duplicate detection,
-filtering, sorting, month statistics, and manifest path safety, using the bundled mock data.
+filtering, sorting, month/week statistics, quarter boundaries, local-date streaks, poster URL normalization, and manifest
+path safety, using the bundled mock data.
