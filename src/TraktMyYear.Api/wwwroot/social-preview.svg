@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>Trakt My Year - Your year, watched.</title>
+  <rect width="1200" height="630" fill="#f7f6f9"/>
+  <circle cx="1110" cy="40" r="340" fill="#eee8f6"/>
+  <g font-family="Segoe UI, sans-serif">
+    <rect x="68" y="64" width="56" height="56" rx="13" fill="#7152a3"/>
+    <rect x="79" y="79" width="34" height="31" rx="5" fill="#fffdf8"/>
+    <path d="M84 79h24a5 5 0 0 1 5 5v5H79v-5a5 5 0 0 1 5-5Z" fill="#d7654d"/>
+    <path d="M88 75v8m16-8v8" stroke="#fffdf8" stroke-width="3" stroke-linecap="round"/>
+    <path d="m92 93 12 6-12 6Z" fill="#7152a3"/>
+    <text x="142" y="103" fill="#292431" font-size="30" font-weight="700">Trakt <tspan fill="#716b79" font-weight="400">My Year</tspan></text>
+    <text x="68" y="224" fill="#292431" font-size="66" font-weight="700" letter-spacing="-3">Your year, watched.</text>
+    <text x="70" y="274" fill="#716b79" font-size="25">Movies. Shows. Your ratings. All in one place.</text>
+    <rect x="68" y="326" width="1064" height="236" rx="18" fill="#ffffff" stroke="#e1dce8"/>
+    <rect x="92" y="350" width="112" height="42" rx="8" fill="#eee8f6"/>
+    <text x="113" y="378" fill="#5c4089" font-size="21" font-weight="600">Movies</text>
+    <text x="225" y="378" fill="#716b79" font-size="21">Shows</text>
+    <rect x="941" y="350" width="164" height="42" rx="8" fill="#7152a3"/>
+    <text x="970" y="378" fill="#ffffff" font-size="20" font-weight="600">Export year</text>
+    <path d="M92 412h1016" stroke="#e1dce8"/>
+    <text x="94" y="451" fill="#716b79" font-size="18">YOUR COLLECTION</text>
+    <text x="942" y="451" fill="#716b79" font-size="18">RATINGS</text>
+    <rect x="94" y="474" width="310" height="12" rx="6" fill="#e1dce8"/>
+    <rect x="94" y="510" width="240" height="12" rx="6" fill="#eee8f6"/>
+    <g fill="#7152a3">
+      <circle cx="954" cy="480" r="7"/><circle cx="982" cy="480" r="7"/><circle cx="1010" cy="480" r="7"/><circle cx="1038" cy="480" r="7"/>
+      <circle cx="954" cy="516" r="7"/><circle cx="982" cy="516" r="7"/><circle cx="1010" cy="516" r="7"/>
+    </g>
+    <text x="70" y="600" fill="#716b79" font-size="18">Explore your history. Rediscover your favorites.</text>
+  </g>
+</svg>

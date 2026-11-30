@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>Personal Rewind - Your year, replayed.</title>
+  <defs>
+    <radialGradient id="sky"><stop stop-color="#321451"/><stop offset="1" stop-color="#0a0618"/></radialGradient>
+    <linearGradient id="title"><stop stop-color="#ffcf5a"/><stop offset=".4" stop-color="#ff3d9a"/><stop offset=".7" stop-color="#8b5cff"/><stop offset="1" stop-color="#3de8ff"/></linearGradient>
+    <linearGradient id="films" x2="0" y2="1"><stop stop-color="#ff3d9a"/><stop offset="1" stop-color="#8b5cff"/></linearGradient>
+    <linearGradient id="series" x2="0" y2="1"><stop stop-color="#3de8ff"/><stop offset="1" stop-color="#3d8bff"/></linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <g fill="#f6f1ff" opacity=".65">
+    <circle cx="80" cy="94" r="2"/><circle cx="1080" cy="86" r="3"/><circle cx="170" cy="270" r="2"/>
+    <circle cx="1030" cy="246" r="2"/><circle cx="70" cy="536" r="3"/><circle cx="1115" cy="544" r="2"/>
+  </g>
+  <g fill="#ffcf5a"><path d="m204 68 5-12 5 12-5 12Z"/><path d="m1000 170 5-12 5 12-5 12Z"/></g>
+  <g fill="#3de8ff"><rect x="105" y="191" width="5" height="16" rx="2" transform="rotate(-25 105 191)"/><rect x="1090" y="340" width="5" height="16" rx="2" transform="rotate(30 1090 340)"/></g>
+  <g font-family="Segoe UI, sans-serif" text-anchor="middle">
+    <text x="600" y="92" fill="#ffcf5a" font-size="22" font-weight="700" letter-spacing="8">PERSONAL REWIND</text>
+    <text x="600" y="207" fill="url(#title)" font-size="100" font-weight="900" letter-spacing="-3">Your Rewind</text>
+    <text x="600" y="264" fill="#a99fc7" font-size="30">Your year, replayed.</text>
+    <rect x="150" y="311" width="900" height="238" rx="22" fill="#ffffff" fill-opacity=".06" stroke="#ffffff" stroke-opacity=".14"/>
+    <text x="600" y="353" fill="#f6f1ff" font-size="22" font-weight="600">Your year, month by month</text>
+    <g fill="url(#films)">
+      <rect x="198" y="431" width="44" height="62" rx="5"/><rect x="267" y="405" width="44" height="88" rx="5"/>
+      <rect x="336" y="446" width="44" height="47" rx="5"/><rect x="405" y="414" width="44" height="79" rx="5"/>
+      <rect x="474" y="390" width="44" height="103" rx="5"/><rect x="543" y="439" width="44" height="54" rx="5"/>
+      <rect x="612" y="421" width="44" height="72" rx="5"/><rect x="681" y="399" width="44" height="94" rx="5"/>
+      <rect x="750" y="432" width="44" height="61" rx="5"/><rect x="819" y="417" width="44" height="76" rx="5"/>
+      <rect x="888" y="405" width="44" height="88" rx="5"/><rect x="957" y="379" width="44" height="114" rx="5"/>
+    </g>
+    <g fill="url(#series)">
+      <rect x="198" y="466" width="44" height="27"/><rect x="267" y="453" width="44" height="40"/>
+      <rect x="336" y="471" width="44" height="22"/><rect x="405" y="459" width="44" height="34"/>
+      <rect x="474" y="444" width="44" height="49"/><rect x="543" y="466" width="44" height="27"/>
+      <rect x="612" y="459" width="44" height="34"/><rect x="681" y="451" width="44" height="42"/>
+      <rect x="750" y="464" width="44" height="29"/><rect x="819" y="457" width="44" height="36"/>
+      <rect x="888" y="451" width="44" height="42"/><rect x="957" y="440" width="44" height="53"/>
+    </g>
+    <text x="600" y="528" fill="#a99fc7" font-size="18"><tspan fill="#ff3d9a">Films</tspan> + <tspan fill="#3de8ff">Series</tspan> + <tspan fill="#ffcf5a">Your favorites</tspan></text>
+    <text x="600" y="598" fill="#a99fc7" font-size="22">A whole year of watching. One colorful rewind.</text>
+  </g>
+</svg>

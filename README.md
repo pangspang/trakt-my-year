@@ -25,6 +25,8 @@ is needed. Optional settings:
 
 - `TRAKT_TIMEZONE` — calendar time zone; defaults to `UTC`.
 - `TRAKT_API_BASE_URL` — Trakt API URL; defaults to `https://api.trakt.tv`.
+- `PUBLIC_BASE_URL` — public address used in link previews; defaults to the origin of
+  `TRAKT_CALLBACK_URL`.
 - `TRAKT_ALLOW_INSECURE_LOOPBACK=true` — allows HTTP cookies for localhost testing only. Do not use
   for public access.
 
@@ -59,6 +61,23 @@ TLS-terminating reverse proxy:
 
 Recreate the container after changing environment variables. No image rebuild is needed.
 To build the image from source, run `docker build --tag trakt-my-year:local .`.
+
+## Link previews
+
+The dashboard includes Open Graph and Twitter large-image metadata, with a bundled
+1200 x 630 PNG share card styled like the dashboard. The preview is generic and does not
+include account details or viewing history; it is available without signing in.
+
+The server fills in the absolute `og:url`, `og:image`, and `twitter:image` URLs when it serves
+the page, so the same Docker image works on any domain. The base URL is `PUBLIC_BASE_URL` when
+set (for example `https://trakt.example.com/` or one with a path prefix), otherwise the origin
+of `TRAKT_CALLBACK_URL`. Set `PUBLIC_BASE_URL` only if the public address differs from the callback
+origin. Metadata must be in the served HTML, not set by JavaScript. Social platforms control card
+layout and may cache old previews.
+
+The editable artwork is [`social-preview.svg`](src/TraktMyYear.Api/wwwroot/social-preview.svg);
+after editing it, render it to the matching PNG at 1200 x 630. PNG is used for broad social-platform
+compatibility. Personal Rewind has its own [share card](personal-rewind/README.md#link-previews).
 
 ## Data and API
 

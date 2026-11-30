@@ -12,6 +12,25 @@ static bool IsLoopbackHost(string host) =>
     host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
     || System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address);
 
+// Public base URL (always ending in "/") used for link-preview metadata.
+// PUBLIC_BASE_URL wins; otherwise the origin of the already public TRAKT_CALLBACK_URL is used.
+static string ResolvePublicBaseUrl(string? configured, string callbackUrl)
+{
+    if (!string.IsNullOrWhiteSpace(configured))
+    {
+        if (!Uri.TryCreate(configured.Trim(), UriKind.Absolute, out var configuredUri)
+            || configuredUri.Scheme is not ("http" or "https")
+            || !string.IsNullOrEmpty(configuredUri.Query) || !string.IsNullOrEmpty(configuredUri.Fragment))
+        {
+            throw new InvalidOperationException("PUBLIC_BASE_URL must be an absolute http(s) URL without query or fragment.");
+        }
+
+        return configuredUri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/";
+    }
+
+    return new Uri(callbackUrl).GetLeftPart(UriPartial.Authority) + "/";
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 DotEnvFile.Load(builder.Environment.ContentRootPath);
@@ -113,7 +132,27 @@ app.Use(async (context, next) =>
 
     await next();
 });
-app.UseDefaultFiles();
+var publicBaseUrl = ResolvePublicBaseUrl(
+    app.Configuration["PUBLIC_BASE_URL"],
+    app.Services.GetRequiredService<IOptions<TraktOptions>>().Value.CallbackUrl);
+var indexHtml = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    if (HttpMethods.IsGet(context.Request.Method) && (path == "/" || path == "/index.html"))
+    {
+        using var reader = new StreamReader(indexHtml.CreateReadStream());
+        var html = (await reader.ReadToEndAsync()).Replace(
+            "{{PUBLIC_BASE_URL}}",
+            System.Net.WebUtility.HtmlEncode(publicBaseUrl),
+            StringComparison.Ordinal);
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.WriteAsync(html);
+        return;
+    }
+
+    await next();
+});
 app.UseStaticFiles();
 app.UseAuthentication();
 app.Use(async (context, next) =>

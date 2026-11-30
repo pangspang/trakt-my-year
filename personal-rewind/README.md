@@ -104,6 +104,23 @@ appear in the earlier year's file; see the main README for details.
   and those servers can see the request.
 - Do not commit real exports to a public repository.
 
+## Link previews
+
+The HTML includes Open Graph and Twitter large-image metadata and a bundled 1200 x 630
+[`social-preview.png`](social-preview.png). Its purple background, gradient heading, gold highlights,
+and pink/cyan chart match the dashboard. This is a generic illustration, not anyone's viewing data.
+
+When publishing, change `og:image` and `twitter:image` in [`index.html`](index.html) to the
+absolute public HTTPS URL of the PNG, including the hosting subfolder if applicable.
+For example: `https://your-domain.example/personal-rewind/social-preview.png`.
+The bundled document-relative path supports local and subfolder hosting, but some social
+crawlers require absolute image URLs. Add `og:url` with the public page URL if desired.
+Keep the metadata in the HTML: crawlers generally do not run the dashboard's JavaScript.
+Platforms choose their own card layout and may cache previews.
+
+To change the artwork, edit [`social-preview.svg`](social-preview.svg) and render it to the
+matching PNG at 1200 x 630. The PNG, rather than SVG, is used for social-platform compatibility.
+
 ## Tests
 
 Requires Node.js 20 or later; there are no dependencies to install.
