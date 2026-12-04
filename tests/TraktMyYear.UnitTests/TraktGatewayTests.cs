@@ -57,6 +57,9 @@ public sealed class TraktGatewayTests
             },
             JsonResponse("""
                     [{"type":"episode","watched_at":"2026-01-02T10:00:00Z","show":{"ids":{"trakt":42}}}]
+                    """),
+            JsonResponse("""
+                    {"title":"Example Show","overview":"Fetched synopsis.","genres":["drama"],"images":{"poster":["media.trakt.tv/shows/42/medium/poster.webp"]},"ids":{"trakt":42}}
                     """));
         var tokens = CreateAccountStore(new TraktToken("expired", "refresh", DateTimeOffset.UtcNow.AddMinutes(-1)));
         var oauth = new FakeOAuthClient();
@@ -72,6 +75,9 @@ public sealed class TraktGatewayTests
         Assert.Equal(42, show.TraktId);
         Assert.Equal("Example Show", show.Title);
         Assert.Equal(1, show.EpisodesWatched);
+        Assert.Equal("Fetched synopsis.", show.Overview);
+        Assert.Equal("media.trakt.tv/shows/42/medium/poster.webp", show.PosterUrl);
+        Assert.Contains("/shows/42?extended=full,images", handler.RequestUris[3]);
         Assert.Equal(1, oauth.RefreshCalls);
         var refreshedHeader = Assert.IsType<AuthenticationHeaderValue>(handler.AuthorizationHeaders[1]);
         Assert.Equal("refreshed", refreshedHeader.Parameter);

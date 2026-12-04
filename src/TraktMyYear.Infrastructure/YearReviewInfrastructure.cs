@@ -142,25 +142,27 @@ public sealed class TraktGateway(
         return watched.Values.ToArray();
     }
 
-    public Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedAsync(
+    public async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedAsync(
         string accountId,
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
         CancellationToken cancellationToken = default) =>
         mediaType == MediaType.Movie
-            ? GetWatchedMoviesAsync(accountId, startAt, endAt, cancellationToken)
-            : GetWatchedShowsAsync(accountId, startAt, endAt, cancellationToken);
+            ? await GetWatchedMoviesAsync(accountId, startAt, endAt, cancellationToken)
+            : await FillMissingShowMetadataAsync(
+                accountId, await GetWatchedShowsAsync(accountId, startAt, endAt, cancellationToken), cancellationToken);
 
-    public Task<IReadOnlyList<TraktRatedTitle>> GetRatedAsync(
+    public async Task<IReadOnlyList<TraktRatedTitle>> GetRatedAsync(
         string accountId,
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
         CancellationToken cancellationToken = default) =>
         mediaType == MediaType.Movie
-            ? GetRatedMoviesAsync(accountId, startAt, endAt, cancellationToken)
-            : GetRatedShowsAsync(accountId, startAt, endAt, cancellationToken);
+            ? await GetRatedMoviesAsync(accountId, startAt, endAt, cancellationToken)
+            : await FillMissingShowMetadataAsync(
+                accountId, await GetRatedShowsAsync(accountId, startAt, endAt, cancellationToken), cancellationToken);
 
     private async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedMoviesAsync(
         string accountId,
@@ -319,6 +321,84 @@ public sealed class TraktGateway(
                 row.Show.Overview,
                 row.Show.Ids.ExternalIds))
             .ToArray();
+    }
+
+    private async Task<IReadOnlyDictionary<int, MovieOrShow>> GetShowSummariesAsync(
+        string accountId,
+        IEnumerable<int> traktIds,
+        CancellationToken cancellationToken)
+    {
+        var summaries = new System.Collections.Concurrent.ConcurrentDictionary<int, MovieOrShow>();
+        using var throttle = new SemaphoreSlim(4);
+        await Task.WhenAll(traktIds.Distinct().Select(async id =>
+        {
+            await throttle.WaitAsync(cancellationToken);
+            try
+            {
+                using var response = await SendAsync(accountId, $"/shows/{id}?extended=full,images", cancellationToken);
+                await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
+                var wrapper = JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement> { ["show"] = document.RootElement });
+                if (ParseMovie(wrapper, "show") is { } show)
+                {
+                    summaries[id] = show;
+                }
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode != HttpStatusCode.Unauthorized)
+            {
+                // Missing metadata for one show must not fail the whole review.
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        }));
+        return summaries;
+    }
+
+    private static bool NeedsMetadata(string? posterUrl, string? overview) =>
+        string.IsNullOrWhiteSpace(posterUrl) || string.IsNullOrWhiteSpace(overview);
+
+    private async Task<IReadOnlyList<TraktWatchedTitle>> FillMissingShowMetadataAsync(
+        string accountId,
+        IReadOnlyList<TraktWatchedTitle> titles,
+        CancellationToken cancellationToken)
+    {
+        var missing = titles.Where(title => NeedsMetadata(title.PosterUrl, title.Overview)).Select(title => title.TraktId).ToArray();
+        if (missing.Length == 0)
+        {
+            return titles;
+        }
+
+        var summaries = await GetShowSummariesAsync(accountId, missing, cancellationToken);
+        return titles.Select(title => summaries.TryGetValue(title.TraktId, out var summary)
+            ? title with
+            {
+                PosterUrl = string.IsNullOrWhiteSpace(title.PosterUrl) ? summary.Images?.Poster?.FirstOrDefault() : title.PosterUrl,
+                Overview = string.IsNullOrWhiteSpace(title.Overview) ? summary.Overview : title.Overview
+            }
+            : title).ToArray();
+    }
+
+    private async Task<IReadOnlyList<TraktRatedTitle>> FillMissingShowMetadataAsync(
+        string accountId,
+        IReadOnlyList<TraktRatedTitle> titles,
+        CancellationToken cancellationToken)
+    {
+        var missing = titles.Where(title => NeedsMetadata(title.PosterUrl, title.Overview)).Select(title => title.TraktId).ToArray();
+        if (missing.Length == 0)
+        {
+            return titles;
+        }
+
+        var summaries = await GetShowSummariesAsync(accountId, missing, cancellationToken);
+        return titles.Select(title => summaries.TryGetValue(title.TraktId, out var summary)
+            ? title with
+            {
+                PosterUrl = string.IsNullOrWhiteSpace(title.PosterUrl) ? summary.Images?.Poster?.FirstOrDefault() : title.PosterUrl,
+                Overview = string.IsNullOrWhiteSpace(title.Overview) ? summary.Overview : title.Overview
+            }
+            : title).ToArray();
     }
 
     private async Task<IReadOnlyList<T>> GetPagesAsync<T>(string accountId, string path, CancellationToken cancellationToken, bool requireComplete = false)
