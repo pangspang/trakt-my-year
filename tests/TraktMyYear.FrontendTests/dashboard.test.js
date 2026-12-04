@@ -160,6 +160,37 @@ test('tabs restore their own rows, rating sorts and collection-only metrics', as
   }
 });
 
+test('shows display episode counts for rated and unrated titles without changing movie columns', async t => {
+  const examples = [
+    { personalRating: 8, episodesWatched: 12, watchedAt: generatedAt },
+    { personalRating: null, episodesWatched: 3, watchedAt: generatedAt },
+    { personalRating: 9, episodesWatched: 0, watchedAt: null },
+    { personalRating: null, episodesWatched: null, watchedAt: null }
+  ];
+  const h = harness(t, { movieCount: 1, showCount: examples.length, override: ({ url, page }) => {
+    if (!url.pathname.endsWith('/shows')) return;
+    const result = page(url);
+    result.items = result.items.map((item, index) => ({ ...item, ...examples[index] }));
+    return json(result);
+  } });
+  const headers = () => [...h.window.document.querySelectorAll('#titleTable th')].map(cell => cell.textContent);
+  await h.loaded('movie', 1);
+  assert.deepEqual(headers(), ['Title', 'Rating', 'Watched']);
+  assert.equal(h.rows()[0].cells.length, 3);
+
+  h.$('#showTab').click();
+  await h.loaded('show', examples.length);
+  assert.deepEqual(headers(), ['Title', 'Rating', 'Episodes watched', 'Watched']);
+  assert.deepEqual(h.rows().map(row => row.cells[1].textContent), ['8', '—', '9', '—']);
+  assert.deepEqual(h.rows().map(row => row.cells[2].textContent), ['12', '3', '0', '—']);
+  assert.equal(h.rows()[2].cells[3].textContent, '—');
+
+  h.$('#movieTab').click();
+  assert.deepEqual(headers(), ['Title', 'Rating', 'Watched']);
+  h.$('#showTab').click();
+  assert.deepEqual(h.rows().map(row => row.cells[2].textContent), ['12', '3', '0', '—']);
+});
+
 test('a snapshot change makes retry restart from page one', async t => {
   let restarted = false;
   const newTimestamp = `${year}-06-02T12:00:00Z`;

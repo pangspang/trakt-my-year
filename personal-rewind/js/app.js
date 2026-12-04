@@ -307,13 +307,21 @@
       var fragment = document.createDocumentFragment();
       visible.forEach(function (title, i) {
         var li = el('li');
-        var row = el('button', 'row');
+        var row = el('button', 'row' + (title.mediaType === 'series' ? ' series' : ''));
         row.type = 'button';
         row.appendChild(el('span', 'rank', String(i + 1)));
         var name = el('span', 'name');
         name.appendChild(el('span', 't', title.title));
         if (title.year) name.appendChild(el('small', null, String(title.year)));
         row.appendChild(name);
+        if (title.mediaType === 'series') {
+          var count = title.episodesWatched;
+          var episodes = el('span', 'episodes', count === null ? '\u2013 eps' : count + (count === 1 ? ' ep' : ' eps'));
+          episodes.title = count === null ? 'Episode count unavailable'
+            : count + (count === 1 ? ' episode' : ' episodes') + ' watched in ' + entry.year + ', including rewatches';
+          episodes.setAttribute('aria-label', episodes.title);
+          row.appendChild(episodes);
+        }
         row.appendChild(el('span', 'when', shortDate(title.watchedAt, entry.timeZone)));
         var score = el('span', 'score' + (title.rating === null ? ' none' : title.rating >= 9 ? ' top' : title.rating >= 7 ? ' good' : ''),
           title.rating === null ? '\u2013' : String(title.rating));
@@ -343,6 +351,7 @@
       ['Released', title.year],
       ['Your rating', title.rating === null ? 'Not rated' : title.rating + ' / 10'],
       [title.mediaType === 'series' ? 'Last watched' : 'Watched', formatDate(title.watchedAt, entry.timeZone) || 'No watch date'],
+      [title.mediaType === 'series' ? 'Episodes watched' : null, title.mediaType === 'series' ? title.episodesWatched : null],
       ['Rated on', formatDate(title.ratedAt, entry.timeZone)]
     ].forEach(function (pair) {
       if (pair[1] === null || pair[1] === undefined) return;

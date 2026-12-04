@@ -43,7 +43,8 @@ public sealed record RewindExportTitle(
     string? PosterUrl,
     string? TraktUrl,
     string? Overview,
-    TitleExternalIds? Ids)
+    TitleExternalIds? Ids,
+    int? EpisodesWatched)
 {
     public static RewindExportTitle From(YearReviewItem item) => new(
         item.TraktId,
@@ -55,5 +56,6 @@ public sealed record RewindExportTitle(
         item.PosterUrl,
         item.TraktUrl,
         item.Overview,
-        item.ExternalIds);
+        item.ExternalIds,
+        item.EpisodesWatched);
 }

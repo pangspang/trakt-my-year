@@ -213,6 +213,7 @@ th:last-child, td:last-child { width: 20%; white-space: nowrap; }
 .title-link { color: var(--ink); font-weight: 620; text-decoration-color: transparent; text-underline-offset: 3px; }
 .title-link:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .rating { color: var(--accent-strong); font-variant-numeric: tabular-nums; font-weight: 680; }
+.episode-count { font-variant-numeric: tabular-nums; }
 .empty-state { margin: 0; padding: 26px 8px; color: var(--muted); text-align: center; }
 .site-footer { display: flex; justify-content: center; padding: 24px 0 6px; }
 .site-footer a { color: var(--muted); font-size: .8rem; text-decoration-color: transparent; text-underline-offset: 3px; }
@@ -238,6 +239,12 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+
+@media (min-width: 721px) {
+  .shows-table th:first-child, .shows-table td:first-child { width: 44%; }
+  .shows-table th:nth-child(2), .shows-table td:nth-child(2) { width: 14%; }
+  .shows-table th:nth-child(3), .shows-table td:nth-child(3) { width: 22%; }
 }
 
 @media (max-width: 720px) {

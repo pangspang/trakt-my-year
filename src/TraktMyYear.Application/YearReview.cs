@@ -44,7 +44,8 @@ public sealed record TraktWatchedTitle(
     string? PosterUrl = null,
     string? TraktUrl = null,
     string? Overview = null,
-    TitleExternalIds? ExternalIds = null);
+    TitleExternalIds? ExternalIds = null,
+    int? EpisodesWatched = null);
 
 public sealed record TraktRatedTitle(
     MediaType MediaType,
@@ -72,7 +73,8 @@ public sealed record YearReviewItem(
     string? TraktUrl,
     string? Overview,
     TitleExternalIds? ExternalIds = null,
-    WatchedEpisode? LastEpisodeWatched = null);
+    WatchedEpisode? LastEpisodeWatched = null,
+    int? EpisodesWatched = null);
 
 public sealed record YearReviewSnapshot(
     int Year,
@@ -370,7 +372,8 @@ public sealed class YearReviewService(
                     rating?.PosterUrl ?? watchedTitle.PosterUrl,
                     rating?.TraktUrl ?? watchedTitle.TraktUrl,
                     rating?.Overview ?? watchedTitle.Overview,
-                    TitleExternalIds.Merge(watchedTitle.ExternalIds, rating?.ExternalIds));
+                    TitleExternalIds.Merge(watchedTitle.ExternalIds, rating?.ExternalIds),
+                    EpisodesWatched: watchedTitle.EpisodesWatched);
             })
             .ToList();
 
@@ -387,7 +390,8 @@ public sealed class YearReviewService(
                 rating.PosterUrl,
                 rating.TraktUrl,
                 rating.Overview,
-                rating.ExternalIds));
+                rating.ExternalIds,
+                EpisodesWatched: rating.MediaType == MediaType.Show ? 0 : null));
         }
 
         var snapshot = new YearReviewSnapshot(year, DateTimeOffset.UtcNow, items);

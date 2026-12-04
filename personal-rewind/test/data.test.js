@@ -49,6 +49,31 @@ test('handles nulls, skips invalid entries and sanitizes urls', () => {
   assert.equal(unsafe.watchedAt, null);
 });
 
+test('preserves nonnegative episode watch counts only for series', () => {
+  const series = Data.validateFile(valid({
+    mediaType: 'series',
+    titles: [
+      { traktId: 1, title: 'Rewatched', episodesWatched: 4 },
+      { traktId: 2, title: 'Rated only', episodesWatched: 0 },
+      { traktId: 3, title: 'Invalid count', episodesWatched: -1 }
+    ]
+  }), 'series.json').file.titles;
+  assert.deepEqual(series.map(title => title.episodesWatched), [4, 0, null]);
+  const film = Data.validateFile(valid({
+    titles: [{ traktId: 4, title: 'Film', episodesWatched: 3 }]
+  }), 'film.json').file.titles[0];
+  assert.equal(film.episodesWatched, null);
+});
+
+test('2025 series sample shows episode counts for both rated and unrated titles', () => {
+  const file = Data.validateFile(load('2025-series.json'), '2025-series.json').file;
+  const rated = file.titles.find(title => title.rating !== null);
+  const unrated = file.titles.find(title => title.rating === null);
+
+  assert.ok(rated.episodesWatched > 0);
+  assert.ok(unrated.episodesWatched > 0);
+});
+
 test('groups multiple years and reports duplicates instead of double counting', () => {
   const files = [
     Data.validateFile(load('2026-films.json'), 'a').file,

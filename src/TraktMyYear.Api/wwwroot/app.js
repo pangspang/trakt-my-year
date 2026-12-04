@@ -261,9 +261,10 @@ function showCollection(type) {
 
 function ensureTable() {
   if ($('#titleTable')) return;
+  const isShow = activeType === 'show';
   tableContainer.innerHTML = `
-    <table id="titleTable">
-      <thead><tr><th scope="col">Title</th><th scope="col">Rating</th><th scope="col">Watched</th></tr></thead>
+    <table id="titleTable"${isShow ? ' class="shows-table"' : ''}>
+      <thead><tr><th scope="col">Title</th><th scope="col">Rating</th>${isShow ? '<th scope="col" title="Episode watch events in the selected year, including rewatches">Episodes watched</th>' : ''}<th scope="col">Watched</th></tr></thead>
       <tbody></tbody>
     </table>`;
 }
@@ -275,7 +276,9 @@ function renderRow(item) {
     : title;
   const rating = item.personalRating == null ? '—' : escapeHtml(String(item.personalRating));
   const watched = item.watchedAt ? escapeHtml(new Date(item.watchedAt).toLocaleDateString()) : '—';
-  return `<tr><td>${titleCell}</td><td class="rating">${rating}</td><td>${watched}</td></tr>`;
+  const episodes = item.episodesWatched == null ? '—' : escapeHtml(String(item.episodesWatched));
+  const episodeCell = activeType === 'show' ? `<td class="episode-count">${episodes}</td>` : '';
+  return `<tr><td>${titleCell}</td><td class="rating">${rating}</td>${episodeCell}<td>${watched}</td></tr>`;
 }
 
 function appendItems(items) {

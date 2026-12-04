@@ -39,6 +39,7 @@
     if (!isObject(raw) || typeof raw.title !== 'string' || !raw.title.trim()) return null;
     var rating = typeof raw.rating === 'number' && raw.rating >= 0 && raw.rating <= 10 ? raw.rating : null;
     var year = Number.isInteger(raw.year) ? raw.year : null;
+    var episodesWatched = Number.isInteger(raw.episodesWatched) && raw.episodesWatched >= 0 ? raw.episodesWatched : null;
     return {
       id: mediaType + ':' + (Number.isInteger(raw.traktId) ? raw.traktId : raw.title),
       mediaType: mediaType,
@@ -47,6 +48,7 @@
       watchedAt: parseDate(raw.watchedAt),
       ratedAt: parseDate(raw.ratedAt),
       rating: rating,
+      episodesWatched: mediaType === 'series' ? episodesWatched : null,
       posterUrl: safePosterUrl(raw.posterUrl),
       traktUrl: safeUrl(raw.traktUrl),
       overview: typeof raw.overview === 'string' && raw.overview.trim() ? raw.overview.trim() : null

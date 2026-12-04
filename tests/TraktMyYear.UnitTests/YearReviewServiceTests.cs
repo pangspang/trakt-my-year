@@ -32,6 +32,42 @@ public sealed class YearReviewServiceTests
     }
 
     [Fact]
+    public async Task ShowEpisodeCountsAreKeptForWatchedAndRatedOnlySeries()
+    {
+        var gateway = new FakeGateway
+        {
+            Shows =
+            [
+                new TraktWatchedTitle(MediaType.Show, 1, "Watched Series", 2026,
+                    DateTimeOffset.Parse("2026-01-02T10:00:00Z"), EpisodesWatched: 3)
+            ],
+            RatedShows =
+            [
+                Rated(MediaType.Show, 1, "Watched Series", "2026-02-02T10:00:00Z", 8),
+                Rated(MediaType.Show, 2, "Rated Only", "2026-03-02T10:00:00Z", 9)
+            ]
+        };
+        var service = new YearReviewService(gateway, new MemoryStore(), new UtcYearBoundaryProvider());
+
+        var items = await service.GetAllTitlesAsync(2026, MediaType.Show, YearReviewSort.Title, SortDirection.Asc);
+
+        Assert.Equal(3, Assert.Single(items, item => item.TraktId == 1).EpisodesWatched);
+        Assert.Equal(0, Assert.Single(items, item => item.TraktId == 2).EpisodesWatched);
+
+        var export = RewindExportFile.Create(
+            new YearReviewSnapshot(2026, DateTimeOffset.UtcNow, items),
+            MediaType.Show,
+            "UTC",
+            YearReviewSort.Title,
+            SortDirection.Asc);
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(
+            export,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal(0, json.GetProperty("titles")[0].GetProperty("episodesWatched").GetInt32());
+        Assert.Equal(3, json.GetProperty("titles")[1].GetProperty("episodesWatched").GetInt32());
+    }
+
+    [Fact]
     public async Task TitlesSortByRatingAndPageDeterministically()
     {
         var gateway = new FakeGateway

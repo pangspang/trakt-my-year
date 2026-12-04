@@ -478,7 +478,8 @@ or a frontend build step at viewing time.
 - Include a schema version, review year, generation timestamp, timezone, media type, and all
   matching `YearReviewItem` fields: title, release year, personal rating, watched/rated dates,
   poster URL, Trakt URL, overview, and available identifiers. Missing optional values remain
-  null; do not derive unsupported watch-time or episode statistics.
+  null; do not derive unsupported watch-time statistics. Series include episode watch-event counts
+  for the selected year, including repeat watches.
 - Use the existing dashboard/year-review dataset and semantics. Keep the history-based Simkl
   export separate; do not silently change year membership or rating behavior in this slice.
 - Document that the existing review may omit an earlier-year watch when a title is rewatched in a

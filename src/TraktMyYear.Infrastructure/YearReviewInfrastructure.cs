@@ -79,7 +79,7 @@ public sealed class TraktGateway(
         var end = Uri.EscapeDataString(endAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
         var history = await GetPagesAsync<JsonElement>(
             accountId,
-            $"/users/me/history/{resource}?extended=full&start_at={start}&end_at={end}",
+            $"/users/me/history/{resource}?extended=full,images&start_at={start}&end_at={end}",
             cancellationToken,
             requireComplete: true);
         var watched = new Dictionary<int, YearReviewItem>();
@@ -170,7 +170,7 @@ public sealed class TraktGateway(
     {
         var rows = await GetPagesAsync<WatchedMovieRow>(
             accountId,
-            "/users/me/watched/movies?extended=full",
+            "/users/me/watched/movies?extended=full,images",
             cancellationToken);
         return rows.Where(row => row.Movie?.Ids?.Trakt is not null && row.LastWatchedAt is not null && row.LastWatchedAt >= startAt && row.LastWatchedAt < endAt)
             .Select(row => new TraktWatchedTitle(
@@ -194,9 +194,17 @@ public sealed class TraktGateway(
     {
         var rows = await GetPagesAsync<WatchedShowRow>(
             accountId,
-            "/users/me/watched/shows?extended=full",
+            "/users/me/watched/shows?extended=full,images",
             cancellationToken);
-        return rows.Where(row => row.Show?.Ids?.Trakt is not null && row.LastWatchedAt is not null && row.LastWatchedAt >= startAt && row.LastWatchedAt < endAt)
+        var watchedRows = rows.Where(row => row.Show?.Ids?.Trakt is not null
+            && row.LastWatchedAt is not null && row.LastWatchedAt >= startAt && row.LastWatchedAt < endAt).ToArray();
+        if (watchedRows.Length == 0)
+        {
+            return [];
+        }
+
+        var episodeCounts = await GetShowEpisodeWatchCountsAsync(accountId, startAt, endAt, cancellationToken);
+        return watchedRows
             .Select(row => new TraktWatchedTitle(
                 MediaType.Show,
                 row.Show!.Ids!.Trakt!.Value,
@@ -206,8 +214,49 @@ public sealed class TraktGateway(
                 row.Show.Images?.Poster?.FirstOrDefault(),
                 BuildTraktUrl(MediaType.Show, row.Show.Ids!.Slug, row.Show.Ids.Trakt.Value),
                 row.Show.Overview,
-                row.Show.Ids.ExternalIds))
+                row.Show.Ids.ExternalIds,
+                episodeCounts.TryGetValue(row.Show.Ids!.Trakt!.Value, out var count)
+                    ? count
+                    : throw new InvalidOperationException("Trakt returned no episode watch history for a watched show.")))
             .ToArray();
+    }
+
+    private async Task<IReadOnlyDictionary<int, int>> GetShowEpisodeWatchCountsAsync(
+        string accountId,
+        DateTimeOffset startAt,
+        DateTimeOffset endAt,
+        CancellationToken cancellationToken)
+    {
+        var start = Uri.EscapeDataString(startAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        var end = Uri.EscapeDataString(endAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        var history = await GetPagesAsync<JsonElement>(
+            accountId,
+            $"/users/me/history/shows?extended=full&start_at={start}&end_at={end}",
+            cancellationToken,
+            requireComplete: true);
+        var counts = new Dictionary<int, int>();
+        foreach (var row in history)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ParseString(row, "type") != "episode")
+            {
+                continue;
+            }
+
+            var watchedAt = ParseDate(row, "watched_at");
+            var showId = ParseMovie(row, "show")?.Ids?.Trakt;
+            if (watchedAt is null || showId is null)
+            {
+                throw new InvalidOperationException("Trakt returned incomplete episode watch history.");
+            }
+
+            if (watchedAt >= startAt && watchedAt < endAt)
+            {
+                counts[showId.Value] = checked(counts.GetValueOrDefault(showId.Value) + 1);
+            }
+        }
+
+        return counts;
     }
 
     private async Task<IReadOnlyList<TraktRatedTitle>> GetRatedMoviesAsync(
@@ -219,7 +268,7 @@ public sealed class TraktGateway(
     {
         var rows = await GetPagesAsync<RatedMovieRow>(
             accountId,
-            "/users/me/ratings/movies?extended=full",
+            "/users/me/ratings/movies?extended=full,images",
             cancellationToken, requireComplete);
         if (requireComplete && rows.Any(row => row.Movie?.Ids?.Trakt is null || row.RatedAt is null))
         {
@@ -250,7 +299,7 @@ public sealed class TraktGateway(
     {
         var rows = await GetPagesAsync<RatedShowRow>(
             accountId,
-            "/users/me/ratings/shows?extended=full",
+            "/users/me/ratings/shows?extended=full,images",
             cancellationToken, requireComplete);
         if (requireComplete && rows.Any(row => row.Show?.Ids?.Trakt is null || row.RatedAt is null))
         {

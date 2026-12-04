@@ -50,7 +50,8 @@ If `manifest.json` is missing or empty, the viewer looks for `data/<year>-films.
   only films watched within that quarter. Scroll horizontally on smaller screens.
 - Two side-by-side lists, **Films** and **Series**, showing every title (hundreds are fine),
   sorted by your rating (highest first, ties alphabetical). Search and re-sort (title, recently
-  watched, recently rated) from the toolbar. Click a row for the poster, synopsis, and Trakt link.
+  watched, recently rated) from the toolbar. Series rows show episode watch counts (`6 eps`),
+  including for unrated titles; missing counts show a dash. Click a row for the poster, synopsis, and Trakt link.
   Unreachable posters show a placeholder and "Poster unavailable".
 - Keyboard accessible, responsive (lists stack on small screens), and respects
   `prefers-reduced-motion` (no confetti or motion).
@@ -59,11 +60,11 @@ If `manifest.json` is missing or empty, the viewer looks for `data/<year>-films.
 - If two files cover the same year and media type, the first is used and the duplicate is reported,
   so titles are never counted twice.
 
-Series remain in totals, ratings, and lists but are excluded from activity statistics because the
-export contains only their latest watch, not episode history. Activity counts exported film titles,
-not individual plays or rewatches. Streaks use distinct local dates and cover the whole year,
-regardless of the selected quarter. Missing or out-of-year watch dates are excluded from activity.
-Busiest-month ties use the earliest month.
+Series remain in totals, ratings, and lists but are excluded from the film activity chart. Their
+details show episode watch events in the selected year, counting repeat watches separately.
+Activity counts exported film titles, not individual plays or rewatches. Streaks use distinct local
+dates and cover the whole year, regardless of the selected quarter. Missing or out-of-year watch
+dates are excluded from activity. Busiest-month ties use the earliest month.
 
 ## JSON format (schema version 1)
 
@@ -84,6 +85,7 @@ Busiest-month ties use the earliest month.
       "watchedAt": "2026-01-25T10:15:00+00:00",
       "ratedAt": "2026-01-25T11:15:00+00:00",
       "rating": 8,
+      "episodesWatched": null,
       "posterUrl": null,
       "traktUrl": "https://trakt.tv/movies/neon-harbor",
       "overview": "Synopsis text, or null.",
@@ -97,6 +99,9 @@ Busiest-month ties use the earliest month.
 - `timeZone` decides the local watch date used for months, weeks, quarters, and streaks.
   Film activity uses the film export's time zone. Unknown values fall back to UTC.
 - Every title field except `title` may be `null`. Ratings are 0-10; invalid values are ignored.
+- `episodesWatched` is the number of episode watch events in the selected year for a series;
+  repeat watches count separately. It is `0` for a series rated in that year but not watched then,
+  and `null` for films.
 - Only `http(s)` links are used for posters and Trakt links. Scheme-less poster URLs such as
   `media.trakt.tv/movies/1006226/medium/poster.webp` are loaded over HTTPS.
   Entries without a title are skipped and reported.

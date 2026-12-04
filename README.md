@@ -86,6 +86,10 @@ memory. Restarting the app disconnects all accounts and clears cached data.
 
 For HTTP examples, see [TraktMyYear.Api.http](src/TraktMyYear.Api/TraktMyYear.Api.http).
 
+The dashboard's Shows table includes **Episodes watched** for the selected year, including
+rewatches, for both rated and unrated series. These counts are also included in Personal Rewind
+JSON exports.
+
 ## Tests
 
 ```powershell
