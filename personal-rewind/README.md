@@ -42,8 +42,9 @@ If `manifest.json` is missing or empty, the viewer looks for `data/<year>-films.
 
 - Prominent GitHub project link above the year heading.
 - Year selector across all loaded years.
-- Headline numbers per type: films and series watched, average film and series rating, busiest
-  film month, and longest consecutive-day film streak.
+- Headline numbers in two rows. Films: watched, longest consecutive-day streak, busiest month,
+  average rating. Series: new series (rated ones, since only a first season is rated), all series,
+  episodes watched (sum of exported counts), average rating.
 - Films-only activity chart with a **Per month / Per week** switch. In weekly view, use the
   **1 / 2 / 3 / 4** buttons to select a calendar quarter (starting with quarter 1).
   Weeks run Monday-Sunday and are clipped to the selected quarter, so boundary weeks count

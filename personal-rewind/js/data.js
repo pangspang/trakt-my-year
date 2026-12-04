@@ -150,13 +150,14 @@
   function computeStats(titles, timeZone) {
     var films = 0, series = 0, rated = 0, ratingSum = 0;
     var months = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    function bucket() { return { count: 0, rated: 0, ratingSum: 0, months: months.slice() }; }
+    function bucket() { return { count: 0, rated: 0, ratingSum: 0, episodes: 0, months: months.slice() }; }
     var byType = { film: bucket(), series: bucket() };
     titles.forEach(function (t) {
       var b = byType[t.mediaType];
       if (t.mediaType === 'film') films++; else series++;
       b.count++;
       if (t.rating !== null) { rated++; ratingSum += t.rating; b.rated++; b.ratingSum += t.rating; }
+      if (t.mediaType === 'series' && typeof t.episodesWatched === 'number') b.episodes += t.episodesWatched;
       if (t.watchedAt) { var m = monthOf(t.watchedAt, timeZone); months[m]++; b.months[m]++; }
     });
     function finish(b) {
@@ -165,6 +166,7 @@
         count: b.count,
         rated: b.rated,
         unrated: b.count - b.rated,
+        episodes: b.episodes,
         averageRating: b.rated ? b.ratingSum / b.rated : null,
         months: b.months,
         busiestMonth: peak > 0 ? b.months.indexOf(peak) : null

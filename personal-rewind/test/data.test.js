@@ -133,6 +133,18 @@ test('computes stats using the file time zone for months', () => {
   assert.equal(Data.computeStats([], 'UTC').busiestMonth, null);
 });
 
+test('series stats sum episodes across rated and unrated series', () => {
+  const titles = Data.validateFile(valid({ mediaType: 'series', titles: [
+    { traktId: 1, title: 'Rated', rating: 9, episodesWatched: 8 },
+    { traktId: 2, title: 'Unrated', episodesWatched: 5 },
+    { traktId: 3, title: 'Legacy' }
+  ] }), 'x').file.titles;
+  const series = Data.computeStats(titles, 'UTC').byType.series;
+  assert.equal(series.count, 3);
+  assert.equal(series.rated, 1);
+  assert.equal(series.episodes, 13);
+});
+
 test('owner heading is a trimmed possessive and optional', () => {
   assert.equal(Data.ownerHeading('  Alex '), 'Alex\u2019s year in review');
   assert.equal(Data.ownerHeading('Chris'), 'Chris\u2019 year in review');

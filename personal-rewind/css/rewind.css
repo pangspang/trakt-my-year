@@ -69,7 +69,8 @@ code { color: var(--gold); }
 .file-list li.bad, .file-list li.warn { flex-wrap: wrap; }
 
 /* Metrics */
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 26px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 26px; }
+@media (max-width: 760px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .metric { border-radius: 20px; padding: 22px 18px; border: 1px solid var(--line); background: var(--glass); position: relative; overflow: hidden; animation: rise .7s calc(var(--i, 0) * 90ms) both; }
 .metric::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, .13) 50%, transparent 70%); transform: translateX(-120%); animation: sheen 5s calc(var(--i, 0) * 400ms + 1s) infinite; }
 .metric strong { display: flex; align-items: center; min-height: clamp(2.2rem, 5vw, 3.2rem); font-size: clamp(2.2rem, 5vw, 3.2rem); font-weight: 900; line-height: 1; color: var(--gold); text-shadow: 0 0 24px rgba(255, 207, 90, .45); }

@@ -179,11 +179,13 @@
     var busiest = activity.months.findIndex(function (p) { return p.count === peak; });
     var items = [
       { value: stats.films, label: 'Films watched' },
-      { value: stats.series, label: 'Series watched' },
-      { value: film.averageRating, label: 'Avg film rating', decimals: 1 },
-      { value: series.averageRating, label: 'Avg series rating', decimals: 1 },
+      { value: activity.longestStreak, label: 'Longest film streak (days)' },
       { text: peak ? monthName(busiest, 'long') : '-', label: 'Busiest film month' + (peak ? ' (' + peak + ' films)' : '') },
-      { value: activity.longestStreak, label: 'Longest film streak (days)' }
+      { value: film.averageRating, label: 'Avg film rating', decimals: 1 },
+      { value: series.rated, label: 'New series watched (rated)' },
+      { value: stats.series, label: 'Series watched' },
+      { value: series.episodes, label: 'Episodes watched' },
+      { value: series.averageRating, label: 'Avg series rating', decimals: 1 }
     ];
     items.forEach(function (item, i) {
       var card = el('div', item.text === undefined ? 'metric' : 'metric text');
