@@ -65,10 +65,6 @@ function harness(t, { movieCount = 243, showCount = 101, override, autoLoad = tr
     if (url.pathname.endsWith('/auth/status')) return json({ connected: true, account });
     if (url.pathname.endsWith('/auth/csrf')) return json({ requestToken: 'synthetic-csrf' });
     if (url.pathname.endsWith('/movies') || url.pathname.endsWith('/shows')) return json(page(url));
-    if (url.pathname.endsWith('/top')) {
-      const type = url.pathname.includes('/movie/') ? 'movie' : 'show';
-      return json({ items: data[type].slice(0, 10) });
-    }
     if (url.pathname.endsWith('/export.csv') || url.pathname.endsWith('/export.json')) {
       const type = url.pathname.includes('/movie/') ? 'movie' : 'show';
       const rewind = url.pathname.endsWith('.json');
@@ -339,19 +335,15 @@ test('connection errors do not expose HTML, including HTML inside problem detail
   }
 });
 
-test('session expiry clears rows, top-list contents and downloads', async t => {
+test('session expiry clears rows and downloads', async t => {
   let expired = false;
   const h = harness(t, { override: ({ url }) => expired && url.pathname.endsWith('/movies') ? json({ title: 'Authentication is required.' }, 401) : undefined });
   await h.loaded('movie', 243);
-  h.$('#topTitles').click();
-  await until(() => h.$('#topDialog').open);
   expired = true;
   h.$('#movieSort').value = 'title,asc';
   h.$('#movieSort').dispatchEvent(new h.window.Event('change'));
   await until(() => !h.$('#connect').hidden);
   assert.equal(h.rows().length, 0);
-  assert.equal(h.$('#topContent').textContent, '');
-  assert.equal(h.$('#topDialog').open, false);
   assert.equal(h.$('#watchedCount').textContent, '—');
   assert.equal(h.$('#loadYear').disabled, true);
   assert.ok([...h.window.document.querySelectorAll('[data-export-format]')].every(button => button.disabled));
@@ -449,11 +441,17 @@ test('switching accounts discards cached rows from the previous account', async 
 
 test('an old session response cannot expire a reconnected session for the same account', async t => {
   let finishOldRequest;
+  let holdNext = false;
   const h = harness(t, { override: ({ url }) => {
-    if (url.pathname.endsWith('/top')) return new Promise(resolve => { finishOldRequest = resolve; });
+    if (holdNext && url.pathname.endsWith('/movies')) {
+      holdNext = false;
+      return new Promise(resolve => { finishOldRequest = resolve; });
+    }
   } });
   await h.loaded('movie', 243);
-  h.$('#topTitles').click();
+  holdNext = true;
+  h.$('#movieSort').value = 'title,asc';
+  h.$('#movieSort').dispatchEvent(new h.window.Event('change'));
   await until(() => finishOldRequest);
   h.window.clearPrivateData();
   await h.window.checkConnection();

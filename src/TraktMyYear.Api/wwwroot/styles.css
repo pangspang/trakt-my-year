@@ -97,7 +97,7 @@ main {
 .intro {
   display: flex;
   justify-content: space-between;
-  align-items: end;
+  align-items: center;
   gap: 28px;
   padding: 42px 0 28px;
 }
@@ -116,7 +116,8 @@ h2 { margin-bottom: 0; font-size: 1.35rem; letter-spacing: -.035em; }
 .year-form label { color: var(--muted); font-size: .78rem; font-weight: 650; }
 .retrieval-option { display: flex; align-items: center; gap: 6px; }
 .retrieval-option input { min-height: auto; }
-.activity-status { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--muted); }
+.activity-status { display: flex; flex: 1; justify-content: center; align-items: center; gap: 8px; min-height: 20px; color: var(--muted); font-size: .85rem; }
+.activity-status[hidden] { display: flex; visibility: hidden; }
 .throbber { width: 20px; height: 20px; flex-shrink: 0; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .throbber { animation: none; } }
@@ -239,8 +240,6 @@ dialog {
 
 dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .dialog-heading { justify-content: space-between; gap: 18px; margin-bottom: 16px; }
-.top-table td:first-child { width: 70%; }
-.top-table td:nth-child(2) { width: 30%; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 @media (prefers-reduced-motion: reduce) {

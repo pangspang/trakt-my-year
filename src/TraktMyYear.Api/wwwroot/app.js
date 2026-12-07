@@ -83,7 +83,6 @@ function clearPrivateData() {
   $('#dataLoaded').removeAttribute('aria-label');
   $('#refresh').disabled = true;
   $('#loadYear').disabled = true;
-  $('#topTitles').disabled = true;
   downloadStatus.textContent = '';
   updateDownloadButtons();
   $('#collectionStatus').textContent = 'Connect Trakt to load your year.';
@@ -91,9 +90,6 @@ function clearPrivateData() {
   $('#collectionError').hidden = true;
   $('#collectionError').textContent = '';
   $('#retry').hidden = true;
-  $('#topDialog').close();
-  $('#topContent').replaceChildren();
-  $('#topTitle').textContent = 'Top rated';
   renderedCollection = null;
   renderedCount = 0;
   tableContainer.innerHTML = '<p class="empty-state">Connect Trakt, then choose a year and press Load year.</p>';
@@ -466,7 +462,6 @@ async function loadYear() {
   $('#page-title').textContent = `${loadedYear}, watched.`;
   overviewData = null;
   renderOverview();
-  $('#topTitles').disabled = true;
   $('#refresh').disabled = true;
   collections[activeType].sort = selectedSort(activeType);
   tableContainer.innerHTML = '<p class="empty-state">Loading your year…</p>';
@@ -482,7 +477,6 @@ async function loadYear() {
     setOverview(overview);
     updateDownloadButtons();
     $('#refresh').disabled = false;
-    $('#topTitles').disabled = false;
     await loadCollection(activeType);
   } catch (exception) {
     if (exception.name === 'AbortError' || version !== viewVersion) return;
@@ -496,10 +490,10 @@ async function loadYear() {
 }
 
 function updateActivity() {
-  const message = overviewController ? 'Retrieving your year from Trakt...'
-    : refreshController ? 'Refreshing your year from Trakt...'
-    : downloadControllers.size > 0 ? 'Preparing your download...'
-    : Object.values(collections).some(state => state.loading) ? 'Loading your titles...'
+  const message = overviewController ? `Retrieving ${loadedYear}…`
+    : refreshController ? `Refreshing ${loadedYear}…`
+    : downloadControllers.size > 0 ? 'Preparing download…'
+    : Object.values(collections).some(state => state.loading) ? 'Loading titles…'
     : '';
   $('#activityStatus').hidden = !message;
   $('#activityMessage').textContent = message;
@@ -632,32 +626,6 @@ async function refreshYear() {
   }
 }
 
-async function showTopTitles() {
-  if (!connected || loadedYear === null) return;
-  const type = activeType;
-  const year = loadedYear;
-  const version = viewVersion;
-  const button = $('#topTitles');
-  button.disabled = true;
-  try {
-    const result = await api(reviewPath(`/api/v1/year-reviews/${year}/${type}/top?limit=10`));
-    if (version !== viewVersion || activeType !== type || !connected) return;
-    const mediaLabel = type === 'movie' ? 'movies' : 'shows';
-    $('#topTitle').textContent = `Top rated ${mediaLabel}`;
-    const content = $('#topContent');
-    if (result.items.length === 0) {
-      content.innerHTML = '<p class="empty-state">No rated titles in this collection yet.</p>';
-    } else {
-      content.innerHTML = `<table class="top-table"><thead><tr><th scope="col">Title</th><th scope="col">Rating</th></tr></thead><tbody>${result.items.map(item => `<tr><td>${item.traktUrl ? `<a class="title-link" href="${safeUrl(item.traktUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>` : escapeHtml(item.title)}</td><td class="rating">${item.personalRating == null ? '—' : escapeHtml(String(item.personalRating))}</td></tr>`).join('')}</tbody></table>`;
-    }
-    $('#topDialog').showModal();
-  } catch (exception) {
-    if (version === viewVersion) showGlobalError(exception.message);
-  } finally {
-    if (connected && loadedYear !== null) button.disabled = false;
-  }
-}
-
 async function checkConnection() {
   if (connectionChecking) return;
   connectionChecking = true;
@@ -723,8 +691,6 @@ $('#refresh').addEventListener('click', () => void refreshYear());
 for (const button of exportButtons) {
   button.addEventListener('click', () => void downloadExport(button));
 }
-$('#topTitles').addEventListener('click', () => void showTopTitles());
-$('#closeTop').addEventListener('click', () => $('#topDialog').close());
 
 for (const tab of tabButtons) {
   tab.addEventListener('click', () => setActiveTab(tab.dataset.type));

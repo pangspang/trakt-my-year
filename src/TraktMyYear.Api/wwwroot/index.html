@@ -43,22 +43,22 @@
       <div>
         <h1 id="page-title">Your year, watched.</h1>
       </div>
+      <div id="activityStatus" class="activity-status" role="status" aria-live="polite" hidden>
+        <span class="throbber" aria-hidden="true"></span>
+        <span id="activityMessage"></span>
+      </div>
       <form id="yearForm" class="year-form">
         <label for="year">Calendar year</label>
         <input id="year" name="year" type="number" min="1900" max="2100" required>
-        <label class="retrieval-option" title="Uncheck to avoid extra Trakt requests for missing show posters and synopses. Watch history, ratings, and episode counts are still retrieved.">
+        <label class="retrieval-option" title="Also retrieve missing show posters and synopses. Uncheck to use fewer Trakt requests. Watch history, ratings, and episode counts are always retrieved.">
           <input id="includeShowMetadata" type="checkbox" checked>
-          Extra show posters and synopses
+          Full request
         </label>
         <button id="loadYear" class="button button-secondary" type="submit" disabled>Load year</button>
       </form>
     </section>
 
     <p id="globalError" class="error-message global-error" role="alert" hidden></p>
-    <div id="activityStatus" class="activity-status" role="status" aria-live="polite" hidden>
-      <span class="throbber" aria-hidden="true"></span>
-      <span id="activityMessage"></span>
-    </div>
 
     <section class="export-panel" aria-label="Download your year">
       <h2>Export</h2>
@@ -105,7 +105,6 @@
             <option value="watchedAt,desc">Recently watched</option>
             <option value="ratedAt,desc">Recently rated</option>
           </select>
-          <button id="topTitles" class="text-button" type="button" disabled>Top rated</button>
         </div>
       </div>
 
@@ -124,14 +123,5 @@
     </footer>
   </main>
 
-  <dialog id="topDialog" aria-labelledby="topTitle">
-    <div class="dialog-heading">
-      <div>
-        <h2 id="topTitle">Top rated movies</h2>
-      </div>
-      <button id="closeTop" class="text-button" type="button" aria-label="Close top rated list">Close</button>
-    </div>
-    <div id="topContent"></div>
-  </dialog>
 </body>
 </html>
