@@ -13,6 +13,7 @@ let connected = false;
 let accountName = null;
 let csrfToken = null;
 let loadedYear = null;
+let loadedShowMetadata = true;
 let activeType = 'movie';
 let viewVersion = 0;
 let sessionVersion = 0;
@@ -64,10 +65,13 @@ function clearPrivateData() {
   for (const controller of downloadControllers) controller.abort();
   downloadControllers.clear();
   invalidateCollections();
+  updateActivity();
   csrfToken = null;
   connected = false;
   accountName = null;
   loadedYear = null;
+  loadedShowMetadata = true;
+  $('#includeShowMetadata').checked = true;
   overviewData = null;
   yearInput.value = String(currentYear);
   $('#page-title').textContent = `${currentYear}, watched.`;
@@ -92,7 +96,7 @@ function clearPrivateData() {
   $('#topTitle').textContent = 'Top rated';
   renderedCollection = null;
   renderedCount = 0;
-  tableContainer.innerHTML = '<p class="empty-state">Your collection will appear here after you connect Trakt.</p>';
+  tableContainer.innerHTML = '<p class="empty-state">Connect Trakt, then choose a year and press Load year.</p>';
   globalError.hidden = true;
   globalError.textContent = '';
   $('#connect').hidden = false;
@@ -137,11 +141,11 @@ async function responseError(response) {
     401: 'Session expired. Connect Trakt again.',
     403: 'This request is not allowed. Reconnect Trakt and try again.',
     404: 'The requested endpoint was not found. Check the app address and try again.',
-    429: 'Too many requests. Wait a little before trying again.'
+    429: 'Trakt is limiting requests. Wait a few minutes, then press Load year again. You can uncheck Extra show posters and synopses to reduce requests.'
   };
   const fallback = messages[response.status]
     || (response.status >= 500
-      ? `The server could not complete the request (${response.status}). Try again later.`
+      ? `The server could not retrieve your Trakt data (${response.status}). Trakt or the connection may be temporarily unavailable. Wait a few minutes and try again.`
       : `Request failed (${response.status}). Try again.`);
   if (!(response.headers.get('Content-Type') || '').includes('json')) return fallback;
 
@@ -242,6 +246,7 @@ function showCollection(type) {
   }
   $('#collectionError').hidden = !state.error;
   $('#collectionError').textContent = state.error || '';
+  if (state.error) $('#collectionError').scrollIntoView?.({ block: 'nearest' });
   $('#retry').hidden = !state.error;
 
   if (state.items.length > 0) {
@@ -306,6 +311,7 @@ function safeUrl(value) {
 }
 
 function updateCollectionStatus(type) {
+  updateActivity();
   const state = collections[type];
   if (refreshController) {
     collectionStatus.textContent = 'Refreshing…';
@@ -322,7 +328,7 @@ function updateCollectionStatus(type) {
   } else if (loadedYear !== null) {
     collectionStatus.textContent = 'Ready to load.';
   } else {
-    collectionStatus.textContent = 'Connect Trakt to load your year.';
+    collectionStatus.textContent = connected ? 'Choose a year and press Load year.' : 'Connect Trakt to load your year.';
   }
   if (refreshFailed) {
     collectionStatus.textContent += `${collectionStatus.textContent ? ' · ' : ''}Refresh failed; showing previous data.`;
@@ -369,11 +375,15 @@ function validatePage(result, page, state) {
 
 function collectionPath(type, page, sortValue) {
   const plural = type === 'movie' ? 'movies' : 'shows';
-  return `/api/v1/year-reviews/${loadedYear}/${plural}?page=${page}&pageSize=${PAGE_SIZE}&${queryForSort(sortValue)}`;
+  return reviewPath(`/api/v1/year-reviews/${loadedYear}/${plural}?page=${page}&pageSize=${PAGE_SIZE}&${queryForSort(sortValue)}`);
+}
+
+function reviewPath(path, includeShowMetadata = loadedShowMetadata) {
+  return `${path}${path.includes('?') ? '&' : '?'}includeShowMetadata=${includeShowMetadata}`;
 }
 
 async function loadCollection(type, retry = false) {
-  if (!connected || loadedYear === null) return;
+  if (!connected || loadedYear === null || overviewData === null) return;
   let state = collections[type];
   const sortValue = selectedSort(type);
   if (state.sort !== sortValue || (retry && state.restartRequired)) {
@@ -451,6 +461,7 @@ async function loadYear() {
   invalidateCollections();
   const version = viewVersion;
   loadedYear = value;
+  loadedShowMetadata = $('#includeShowMetadata').checked;
   globalError.hidden = true;
   $('#page-title').textContent = `${loadedYear}, watched.`;
   overviewData = null;
@@ -464,30 +475,46 @@ async function loadYear() {
 
   const controller = new AbortController();
   overviewController = controller;
+  updateActivity();
   try {
-    const overview = await api(`/api/v1/year-reviews/${loadedYear}`, { signal: controller.signal });
+    const overview = await api(reviewPath(`/api/v1/year-reviews/${loadedYear}`), { signal: controller.signal });
     if (version !== viewVersion || !connected) return;
     setOverview(overview);
+    updateDownloadButtons();
     $('#refresh').disabled = false;
     $('#topTitles').disabled = false;
     await loadCollection(activeType);
   } catch (exception) {
     if (exception.name === 'AbortError' || version !== viewVersion) return;
-    showGlobalError(exception.message);
+    showGlobalError(`Could not load ${value}: ${exception.message}`);
     collectionStatus.textContent = 'The year could not be loaded.';
+    tableContainer.innerHTML = '<p class="empty-state">No results loaded. Follow the error guidance above, then press Load year to try again.</p>';
   } finally {
     if (overviewController === controller) overviewController = null;
+    updateActivity();
   }
+}
+
+function updateActivity() {
+  const message = overviewController ? 'Retrieving your year from Trakt...'
+    : refreshController ? 'Refreshing your year from Trakt...'
+    : downloadControllers.size > 0 ? 'Preparing your download...'
+    : Object.values(collections).some(state => state.loading) ? 'Loading your titles...'
+    : '';
+  $('#activityStatus').hidden = !message;
+  $('#activityMessage').textContent = message;
 }
 
 function showGlobalError(message) {
   globalError.textContent = message;
   globalError.hidden = false;
+  globalError.scrollIntoView?.({ block: 'nearest' });
 }
 
 function updateDownloadButtons() {
+  updateActivity();
   for (const button of exportButtons) {
-    button.disabled = !connected || loadedYear === null || downloadControllers.size > 0;
+    button.disabled = !connected || loadedYear === null || overviewData === null || downloadControllers.size > 0;
     button.setAttribute('aria-label', `${button.textContent} · ${loadedYear ?? currentYear}`);
   }
 }
@@ -506,10 +533,10 @@ function responseFilename(response, fallback) {
   return plain ? plain[1] : fallback;
 }
 
-function exportUrl(type, year, sortValue, format) {
+function exportUrl(type, year, sortValue, format, includeShowMetadata) {
   const base = `/api/v1/year-reviews/${year}/${type}`;
   const query = queryForSort(sortValue);
-  if (format === 'rewind') return `${base}/export.json?${query}`;
+  if (format === 'rewind') return reviewPath(`${base}/export.json?${query}`, includeShowMetadata);
   return `${base}/export.csv?${query}&format=simkl`;
 }
 
@@ -520,6 +547,7 @@ async function downloadExport(button) {
     year: loadedYear,
     sort: selectedSort(button.dataset.exportType),
     format: button.dataset.exportFormat,
+    includeShowMetadata: loadedShowMetadata,
     account: accountName
   };
   const plural = scope.type === 'movie' ? 'movies' : 'shows';
@@ -531,7 +559,7 @@ async function downloadExport(button) {
   updateDownloadButtons();
   downloadStatus.textContent = `Preparing ${scope.format === 'simkl' ? 'SIMKL' : 'Personal Rewind'} ${plural} · ${scope.year}…`;
   try {
-    const response = await fetchResponse(exportUrl(scope.type, scope.year, scope.sort, scope.format), { signal: controller.signal });
+    const response = await fetchResponse(exportUrl(scope.type, scope.year, scope.sort, scope.format, scope.includeShowMetadata), { signal: controller.signal });
     if (!response.ok) throw new Error(await responseError(response));
 
     const blob = await response.blob();
@@ -577,9 +605,10 @@ async function refreshYear() {
   $('#refresh').disabled = true;
   collectionStatus.textContent = 'Refreshing…';
   globalError.hidden = true;
+  updateActivity();
 
   try {
-    const overview = await api(`/api/v1/year-reviews/${year}/refresh`, { method: 'POST', signal: controller.signal });
+    const overview = await api(reviewPath(`/api/v1/year-reviews/${year}/refresh`), { method: 'POST', signal: controller.signal });
     if (controller.signal.aborted || version !== viewVersion || !connected) return;
     setOverview(overview);
     viewVersion++;
@@ -593,7 +622,7 @@ async function refreshYear() {
   } catch (exception) {
     if (exception.name === 'AbortError' || controller.signal.aborted || version !== viewVersion) return;
     refreshFailed = true;
-    showGlobalError(exception.message);
+    showGlobalError(`Could not refresh ${year}. Your previous results are still shown. ${exception.message}`);
   } finally {
     if (refreshController === controller) {
       refreshController = null;
@@ -611,7 +640,7 @@ async function showTopTitles() {
   const button = $('#topTitles');
   button.disabled = true;
   try {
-    const result = await api(`/api/v1/year-reviews/${year}/${type}/top?limit=10`);
+    const result = await api(reviewPath(`/api/v1/year-reviews/${year}/${type}/top?limit=10`));
     if (version !== viewVersion || activeType !== type || !connected) return;
     const mediaLabel = type === 'movie' ? 'movies' : 'shows';
     $('#topTitle').textContent = `Top rated ${mediaLabel}`;
@@ -668,11 +697,9 @@ async function checkConnection() {
     $('#loadYear').disabled = false;
     $('#disconnect').hidden = false;
     if (!wasConnected || oldAccount !== accountName || loadedYear === null) {
-      yearInput.value = String(currentYear);
-      await loadYear();
-    } else {
-      updateDownloadButtons();
+      showCollection(activeType);
     }
+    updateDownloadButtons();
   } catch (exception) {
     if (version !== viewVersion) return;
     clearPrivateData();

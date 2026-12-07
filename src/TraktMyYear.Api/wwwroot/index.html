@@ -46,9 +46,19 @@
       <form id="yearForm" class="year-form">
         <label for="year">Calendar year</label>
         <input id="year" name="year" type="number" min="1900" max="2100" required>
+        <label class="retrieval-option" title="Uncheck to avoid extra Trakt requests for missing show posters and synopses. Watch history, ratings, and episode counts are still retrieved.">
+          <input id="includeShowMetadata" type="checkbox" checked>
+          Extra show posters and synopses
+        </label>
         <button id="loadYear" class="button button-secondary" type="submit" disabled>Load year</button>
       </form>
     </section>
+
+    <p id="globalError" class="error-message global-error" role="alert" hidden></p>
+    <div id="activityStatus" class="activity-status" role="status" aria-live="polite" hidden>
+      <span class="throbber" aria-hidden="true"></span>
+      <span id="activityMessage"></span>
+    </div>
 
     <section class="export-panel" aria-label="Download your year">
       <h2>Export</h2>
@@ -105,11 +115,10 @@
       </div>
       <div id="collectionError" class="error-message" role="alert" hidden></div>
       <div id="tableContainer" class="table-container">
-        <p class="empty-state">Your collection will appear here after you connect Trakt.</p>
+        <p class="empty-state">Connect Trakt, then choose a year and press Load year.</p>
       </div>
     </section>
 
-    <p id="globalError" class="error-message global-error" role="alert" hidden></p>
     <footer class="site-footer">
       <a href="https://github.com/pangspang/trakt-my-year" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </footer>

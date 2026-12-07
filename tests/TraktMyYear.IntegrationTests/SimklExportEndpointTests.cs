@@ -317,13 +317,17 @@ public sealed class SimklExportEndpointTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    [Fact]
-    public async Task TraktRateLimitReturnsActionableTooManyRequestsProblem()
+    [Theory]
+    [InlineData(420, "2026")]
+    [InlineData(429, "2026")]
+    [InlineData(429, "2026/movie/export.csv?format=simkl")]
+    [InlineData(429, "2026/movie/export.json")]
+    public async Task TraktRateLimitReturnsActionableTooManyRequestsProblem(int statusCode, string route)
     {
         await using var host = await TestHost.StartAsync(
             fail: true,
-            upstreamFailureStatus: (HttpStatusCode)420);
-        using var response = await host.Client.GetAsync("/api/v1/year-reviews/2026");
+            upstreamFailureStatus: (HttpStatusCode)statusCode);
+        using var response = await host.Client.GetAsync($"/api/v1/year-reviews/{route}");
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

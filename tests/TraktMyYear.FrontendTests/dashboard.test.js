@@ -32,7 +32,7 @@ async function until(predicate) {
   assert.fail('Dashboard did not reach the expected state.');
 }
 
-function harness(t, { movieCount = 243, showCount = 101, override } = {}) {
+function harness(t, { movieCount = 243, showCount = 101, override, autoLoad = true } = {}) {
   const dom = new JSDOM(html, { url: 'http://localhost:5000/', runScripts: 'outside-only' });
   const window = dom.window;
   const requests = [], downloads = [];
@@ -93,8 +93,13 @@ function harness(t, { movieCount = 243, showCount = 101, override } = {}) {
   window.confirm = () => true;
   window.eval(script);
   t.after(() => window.close());
+  const load = async () => {
+    await until(() => !$('#loadYear').disabled);
+    $('#yearForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  };
+  if (autoLoad) void load();
   return {
-    window, $, requests, downloads, data,
+    window, $, requests, downloads, data, load,
     setAccount: value => { account = value; },
     rows: () => [...window.document.querySelectorAll('#titleTable tbody tr')],
     loaded: (type, count) => until(() =>
@@ -106,7 +111,57 @@ function harness(t, { movieCount = 243, showCount = 101, override } = {}) {
   };
 }
 
-test('automatically loads full collections across page boundaries', async t => {
+test('connecting and returning to the page never retrieves a year until submitted', async t => {
+  const h = harness(t, { autoLoad: false });
+  await until(() => !h.$('#loadYear').disabled);
+  h.$('#year').value = String(year - 1);
+  h.$('#showTab').click();
+  await h.window.checkConnection();
+  assert.equal(h.$('#year').value, String(year - 1));
+  assert.equal(h.requests.filter(r => r.url.pathname.includes('/year-reviews/')).length, 0);
+  assert.ok([...h.window.document.querySelectorAll('[data-export-format]')].every(button => button.disabled));
+  await h.load();
+  await h.loaded('show', 101);
+});
+
+test('metadata selection stays with the loaded review across tabs, refresh and exports', async t => {
+  const h = harness(t, { autoLoad: false });
+  h.$('#includeShowMetadata').checked = false;
+  await h.load();
+  await h.loaded('movie', 243);
+  h.$('#includeShowMetadata').checked = true;
+  h.$('#showTab').click();
+  await h.loaded('show', 101);
+  h.$('#refresh').click();
+  await until(() => h.requests.some(r => r.url.pathname.endsWith('/refresh')) && !h.$('#refresh').disabled);
+  await h.loaded('show', 101);
+  h.$('[data-export-format="rewind"]').click();
+  await until(() => h.downloads.length === 1);
+  for (const request of h.requests.filter(r => r.url.pathname.includes('/year-reviews/'))) {
+    assert.equal(request.url.searchParams.get('includeShowMetadata'), 'false');
+  }
+});
+
+test('retrieval shows a throbber and a visible actionable error without enabling more requests', async t => {
+  let finish;
+  const h = harness(t, { autoLoad: false, override: ({ url }) => {
+    if (/\/year-reviews\/\d+$/.test(url.pathname)) return new Promise(resolve => { finish = resolve; });
+  } });
+  await h.load();
+  await until(() => finish);
+  assert.equal(h.$('#activityStatus').hidden, false);
+  assert.match(h.$('#activityMessage').textContent, /Retrieving/);
+  finish(json({}, 429));
+  await until(() => !h.$('#globalError').hidden && h.$('#activityStatus').hidden);
+  assert.match(h.$('#globalError').textContent, /Trakt.*limiting.*Wait.*uncheck/);
+  assert.doesNotMatch(h.$('#tableContainer').textContent, /Loading/);
+  assert.ok(h.$('#globalError').compareDocumentPosition(h.$('#tableContainer')) & h.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  h.$('#showTab').click();
+  assert.ok([...h.window.document.querySelectorAll('[data-export-format]')].every(button => button.disabled));
+  assert.equal(h.requests.filter(r => r.url.pathname.includes('/year-reviews/')).length, 1);
+});
+
+test('loads full collections across page boundaries after submitting the year', async t => {
   for (const count of [0, 1, 100, 101, 243, 1000]) {
     await t.test(`${count} titles`, async t => {
       const h = harness(t, { movieCount: count });
@@ -274,7 +329,7 @@ test('connection errors do not expose HTML, including HTML inside problem detail
     () => new Response('<html>Server trace</html>', { status: 502, headers: { 'Content-Type': 'application/json' } })
   ]) {
     await t.test('readable connection error', async t => {
-      const h = harness(t, { override: ({ url }) => url.pathname.endsWith('/auth/status') ? response() : undefined });
+      const h = harness(t, { autoLoad: false, override: ({ url }) => url.pathname.endsWith('/auth/status') ? response() : undefined });
       await until(() => !h.$('#connect').hidden);
       assert.doesNotMatch(h.$('#connection').textContent, /<|Server trace/);
       assert.match(h.$('#connection').textContent, /server|endpoint/);
@@ -382,6 +437,7 @@ test('switching accounts discards cached rows from the previous account', async 
   h.setAccount('second-synthetic-account');
   for (const item of Object.values(h.data).flat()) item.title = `SECOND ${item.title}`;
   await h.window.checkConnection();
+  await h.load();
   await h.loaded('show', 101);
   assert.ok(h.rows().every(row => row.cells[0].textContent.startsWith('SECOND')));
   h.$('#movieTab').click();
@@ -399,6 +455,7 @@ test('an old session response cannot expire a reconnected session for the same a
   await until(() => finishOldRequest);
   h.window.clearPrivateData();
   await h.window.checkConnection();
+  await h.load();
   await h.loaded('movie', 243);
   finishOldRequest(json({ title: 'Old session expired.' }, 401));
   await new Promise(resolve => setTimeout(resolve, 20));

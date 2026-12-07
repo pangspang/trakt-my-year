@@ -112,8 +112,14 @@ h1 {
 }
 
 h2 { margin-bottom: 0; font-size: 1.35rem; letter-spacing: -.035em; }
-.year-form { gap: 9px; }
+.year-form { gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
 .year-form label { color: var(--muted); font-size: .78rem; font-weight: 650; }
+.retrieval-option { display: flex; align-items: center; gap: 6px; }
+.retrieval-option input { min-height: auto; }
+.activity-status { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--muted); }
+.throbber { width: 20px; height: 20px; flex-shrink: 0; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .throbber { animation: none; } }
 
 input, select, .button {
   border: 1px solid var(--line);

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using TraktMyYear.Application;
 using TraktMyYear.Infrastructure.Authentication;
 
@@ -13,16 +14,16 @@ public sealed class MemoryYearReviewStore(IMemoryCache cache) : IYearReviewStore
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<int, byte>> yearsByAccount = new(StringComparer.Ordinal);
 
-    private static string Key(string accountId, int year) => $"year-review:{accountId}:{year}";
+    private static string Key(string accountId, int year, bool includeShowMetadata) => $"year-review:{accountId}:{year}:{includeShowMetadata}";
 
-    public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default) =>
-        Task.FromResult(cache.Get<YearReviewSnapshot>(Key(accountId, year)));
+    public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true) =>
+        Task.FromResult(cache.Get<YearReviewSnapshot>(Key(accountId, year, includeShowMetadata)));
 
     public Task SetAsync(string accountId, YearReviewSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         yearsByAccount.GetOrAdd(accountId, static _ => new()).TryAdd(snapshot.Year, 0);
-        cache.Set(Key(accountId, snapshot.Year), snapshot, new MemoryCacheEntryOptions
+        cache.Set(Key(accountId, snapshot.Year, snapshot.IncludeShowMetadata), snapshot, new MemoryCacheEntryOptions
         {
             AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
             SlidingExpiration = TimeSpan.FromMinutes(10),
@@ -34,7 +35,8 @@ public sealed class MemoryYearReviewStore(IMemoryCache cache) : IYearReviewStore
     public Task RemoveAsync(string accountId, int year, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        cache.Remove(Key(accountId, year));
+        cache.Remove(Key(accountId, year, true));
+        cache.Remove(Key(accountId, year, false));
         if (yearsByAccount.TryGetValue(accountId, out var years))
         {
             years.TryRemove(year, out _);
@@ -49,11 +51,24 @@ public sealed class MemoryYearReviewStore(IMemoryCache cache) : IYearReviewStore
         {
             foreach (var year in years.Keys)
             {
-                cache.Remove(Key(accountId, year));
+                cache.Remove(Key(accountId, year, true));
+                cache.Remove(Key(accountId, year, false));
             }
         }
 
         return Task.CompletedTask;
+    }
+}
+
+public sealed class TraktShowMetadataCache : IDisposable
+{
+    internal MemoryCache Entries { get; } = new(new MemoryCacheOptions { SizeLimit = 2000 });
+    internal SemaphoreSlim Gate { get; } = new(1, 1);
+
+    public void Dispose()
+    {
+        Entries.Dispose();
+        Gate.Dispose();
     }
 }
 
@@ -62,9 +77,12 @@ public sealed class TraktGateway(
     ITokenStore tokenStore,
     ITraktOAuthClient oauthClient,
     IApplicationSessionStore sessionStore,
-    AccountTokenRefreshCoordinator refreshCoordinator) : ITraktGateway, ISimklExportSource
+    AccountTokenRefreshCoordinator refreshCoordinator,
+    TraktShowMetadataCache metadataCache,
+    ILogger<TraktGateway> logger) : ITraktGateway, ISimklExportSource
 {
     private const int PageSize = 100;
+    private const int HistoryPageSize = 1000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<YearReviewItem>> GetExportTitlesAsync(
@@ -147,22 +165,38 @@ public sealed class TraktGateway(
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
-        CancellationToken cancellationToken = default) =>
-        mediaType == MediaType.Movie
-            ? await GetWatchedMoviesAsync(accountId, startAt, endAt, cancellationToken)
-            : await FillMissingShowMetadataAsync(
-                accountId, await GetWatchedShowsAsync(accountId, startAt, endAt, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true)
+    {
+        if (mediaType == MediaType.Movie)
+        {
+            return await GetWatchedMoviesAsync(accountId, startAt, endAt, cancellationToken);
+        }
+
+        var shows = await GetWatchedShowsAsync(accountId, startAt, endAt, cancellationToken);
+        return includeShowMetadata
+            ? await FillMissingShowMetadataAsync(accountId, shows, cancellationToken)
+            : shows;
+    }
 
     public async Task<IReadOnlyList<TraktRatedTitle>> GetRatedAsync(
         string accountId,
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
-        CancellationToken cancellationToken = default) =>
-        mediaType == MediaType.Movie
-            ? await GetRatedMoviesAsync(accountId, startAt, endAt, cancellationToken)
-            : await FillMissingShowMetadataAsync(
-                accountId, await GetRatedShowsAsync(accountId, startAt, endAt, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true)
+    {
+        if (mediaType == MediaType.Movie)
+        {
+            return await GetRatedMoviesAsync(accountId, startAt, endAt, cancellationToken);
+        }
+
+        var shows = await GetRatedShowsAsync(accountId, startAt, endAt, cancellationToken);
+        return includeShowMetadata
+            ? await FillMissingShowMetadataAsync(accountId, shows, cancellationToken)
+            : shows;
+    }
 
     private async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedMoviesAsync(
         string accountId,
@@ -235,7 +269,8 @@ public sealed class TraktGateway(
             accountId,
             $"/users/me/history/shows?extended=full&start_at={start}&end_at={end}",
             cancellationToken,
-            requireComplete: true);
+            requireComplete: true,
+            pageSize: HistoryPageSize);
         var counts = new Dictionary<int, int>();
         foreach (var row in history)
         {
@@ -328,13 +363,20 @@ public sealed class TraktGateway(
         IEnumerable<int> traktIds,
         CancellationToken cancellationToken)
     {
-        var summaries = new System.Collections.Concurrent.ConcurrentDictionary<int, MovieOrShow>();
-        using var throttle = new SemaphoreSlim(4);
-        await Task.WhenAll(traktIds.Distinct().Select(async id =>
+        var summaries = new Dictionary<int, MovieOrShow>();
+        foreach (var id in traktIds.Distinct())
         {
-            await throttle.WaitAsync(cancellationToken);
+            // Serialize cache misses so overlapping reviews do not repeat the same lookup.
+            await metadataCache.Gate.WaitAsync(cancellationToken);
             try
             {
+                var key = $"trakt-show-summary:{httpClient.BaseAddress}:{id}";
+                if (metadataCache.Entries.TryGetValue<MovieOrShow>(key, out var cached) && cached is not null)
+                {
+                    summaries[id] = cached;
+                    continue;
+                }
+
                 using var response = await SendAsync(accountId, $"/shows/{id}?extended=full,images", cancellationToken);
                 await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
@@ -342,17 +384,22 @@ public sealed class TraktGateway(
                 if (ParseMovie(wrapper, "show") is { } show)
                 {
                     summaries[id] = show;
+                    metadataCache.Entries.Set(key, show, new MemoryCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(6),
+                        Size = 1
+                    });
                 }
             }
-            catch (HttpRequestException exception) when (exception.StatusCode != HttpStatusCode.Unauthorized)
+            catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
             {
-                // Missing metadata for one show must not fail the whole review.
+                logger.LogWarning(exception, "Trakt metadata was not found for show {TraktId}.", id);
             }
             finally
             {
-                throttle.Release();
+                metadataCache.Gate.Release();
             }
-        }));
+        }
         return summaries;
     }
 
@@ -401,19 +448,19 @@ public sealed class TraktGateway(
             : title).ToArray();
     }
 
-    private async Task<IReadOnlyList<T>> GetPagesAsync<T>(string accountId, string path, CancellationToken cancellationToken, bool requireComplete = false)
+    private async Task<IReadOnlyList<T>> GetPagesAsync<T>(string accountId, string path, CancellationToken cancellationToken, bool requireComplete = false, int pageSize = PageSize)
     {
         var results = new List<T>();
         for (var page = 1; requireComplete || page <= 100; page++)
         {
             var separator = path.Contains('?') ? '&' : '?';
-            using var response = await SendAsync(accountId, $"{path}{separator}page={page}&limit={PageSize}", cancellationToken);
+            using var response = await SendAsync(accountId, $"{path}{separator}page={page}&limit={pageSize}", cancellationToken);
             var rows = await ReadRowsAsync<T>(response, cancellationToken, requireComplete);
             results.AddRange(rows);
             var pageCount = response.Headers.TryGetValues("X-Pagination-Page-Count", out var values)
                 && int.TryParse(values.FirstOrDefault(), out var count)
                 ? count
-                : rows.Count < PageSize ? page : page + 1;
+                : rows.Count < pageSize ? page : page + 1;
             if (page >= pageCount || rows.Count == 0)
             {
                 break;

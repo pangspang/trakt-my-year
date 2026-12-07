@@ -91,7 +91,7 @@ public sealed class AuthenticationServiceTests
 
     private sealed class FakeYearReviewStore : IYearReviewStore
     {
-        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default) =>
+        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true) =>
             Task.FromResult<YearReviewSnapshot?>(null);
 
         public Task SetAsync(string accountId, YearReviewSnapshot snapshot, CancellationToken cancellationToken = default) =>

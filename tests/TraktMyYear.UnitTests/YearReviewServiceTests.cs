@@ -111,6 +111,31 @@ public sealed class YearReviewServiceTests
     }
 
     [Fact]
+    public async Task MetadataOptionsHaveSeparateCachesAndRefreshInvalidatesBoth()
+    {
+        var gateway = new FakeGateway();
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var store = new TraktMyYear.Infrastructure.MemoryYearReviewStore(cache);
+        var service = new YearReviewService(gateway, store, new UtcYearBoundaryProvider());
+
+        var basic = await service.GetSnapshotAsync("account-a", 2026, includeShowMetadata: false);
+        var full = await service.GetSnapshotAsync("account-a", 2026);
+        Assert.False(basic.IncludeShowMetadata);
+        Assert.True(full.IncludeShowMetadata);
+        Assert.Same(basic, await service.GetSnapshotAsync("account-a", 2026, includeShowMetadata: false));
+        Assert.Same(full, await service.GetSnapshotAsync("account-a", 2026));
+        Assert.Equal(2, gateway.MovieWatchCalls);
+        Assert.Equal(4, gateway.MetadataSelections.Count(value => !value));
+        Assert.Equal(4, gateway.MetadataSelections.Count(value => value));
+
+        await service.RefreshAsync("account-a", 2026, includeShowMetadata: false);
+        Assert.NotSame(basic, await service.GetSnapshotAsync("account-a", 2026, includeShowMetadata: false));
+        Assert.Null(await store.GetAsync("account-a", 2026));
+        await store.RemoveAccountAsync("account-a");
+        Assert.Null(await store.GetAsync("account-a", 2026, includeShowMetadata: false));
+    }
+
+    [Fact]
     public async Task TopTitlesApplyMinimumRatingAndDeterministicTieBreakers()
     {
         var gateway = new FakeGateway
@@ -195,20 +220,21 @@ public sealed class YearReviewServiceTests
 
     private sealed class MemoryStore : IYearReviewStore
     {
-        private readonly Dictionary<(string AccountId, int Year), YearReviewSnapshot> snapshots = [];
+        private readonly Dictionary<(string AccountId, int Year, bool IncludeShowMetadata), YearReviewSnapshot> snapshots = [];
 
-        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default) =>
-            Task.FromResult(snapshots.GetValueOrDefault((accountId, year)));
+        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true) =>
+            Task.FromResult(snapshots.GetValueOrDefault((accountId, year, includeShowMetadata)));
 
         public Task SetAsync(string accountId, YearReviewSnapshot value, CancellationToken cancellationToken = default)
         {
-            snapshots[(accountId, value.Year)] = value;
+            snapshots[(accountId, value.Year, value.IncludeShowMetadata)] = value;
             return Task.CompletedTask;
         }
 
         public Task RemoveAsync(string accountId, int year, CancellationToken cancellationToken = default)
         {
-            snapshots.Remove((accountId, year));
+            snapshots.Remove((accountId, year, true));
+            snapshots.Remove((accountId, year, false));
             return Task.CompletedTask;
         }
 
@@ -232,14 +258,17 @@ public sealed class YearReviewServiceTests
         public int ShowWatchCalls { get; private set; }
         public int MovieRatingCalls { get; private set; }
         public int ShowRatingCalls { get; private set; }
+        public List<bool> MetadataSelections { get; } = [];
 
         public Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedAsync(
             string accountId,
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true)
         {
+            MetadataSelections.Add(includeShowMetadata);
             if (mediaType == MediaType.Movie)
             {
                 MovieWatchCalls++;
@@ -255,8 +284,10 @@ public sealed class YearReviewServiceTests
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true)
         {
+            MetadataSelections.Add(includeShowMetadata);
             if (mediaType == MediaType.Movie)
             {
                 MovieRatingCalls++;
@@ -278,7 +309,8 @@ public sealed class YearReviewServiceTests
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true)
         {
             if (mediaType == MediaType.Movie)
             {
@@ -295,7 +327,8 @@ public sealed class YearReviewServiceTests
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true) =>
             Task.FromResult<IReadOnlyList<TraktRatedTitle>>([]);
     }
 
@@ -312,7 +345,8 @@ public sealed class YearReviewServiceTests
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true)
         {
             if (mediaType != MediaType.Movie)
             {
@@ -334,7 +368,8 @@ public sealed class YearReviewServiceTests
             MediaType mediaType,
             DateTimeOffset startAt,
             DateTimeOffset endAt,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool includeShowMetadata = true) =>
             Task.FromResult<IReadOnlyList<TraktRatedTitle>>([]);
     }
 
@@ -345,7 +380,7 @@ public sealed class YearReviewServiceTests
         public TaskCompletionSource<bool> WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> AllowWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default) =>
+        public Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true) =>
             Task.FromResult(snapshots.GetValueOrDefault((accountId, year)));
 
         public async Task SetAsync(string accountId, YearReviewSnapshot value, CancellationToken cancellationToken = default)

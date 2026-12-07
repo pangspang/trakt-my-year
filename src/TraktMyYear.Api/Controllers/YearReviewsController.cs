@@ -21,7 +21,8 @@ public sealed class YearReviewsController(
     IOptions<TraktOptions> traktOptions,
     IAntiforgery antiforgery) : ControllerBase
 {
-    private const int TraktRateLimitStatus = 420;
+    private static bool IsTraktRateLimit(HttpRequestException exception) =>
+        (int?)exception.StatusCode is 420 or StatusCodes.Status429TooManyRequests;
     private static readonly JsonSerializerOptions RewindJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private string AccountId => User.FindFirstValue("account_id")
         ?? throw new TraktAccountNotConnectedException();
@@ -31,11 +32,12 @@ public sealed class YearReviewsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<YearReviewOverview>> GetOverview(
         int year,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] bool includeShowMetadata = true)
     {
         try
         {
-            return Ok(await yearReviewService.GetOverviewAsync(AccountId, year, cancellationToken));
+            return Ok(await yearReviewService.GetOverviewAsync(AccountId, year, cancellationToken, includeShowMetadata));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -64,8 +66,9 @@ public sealed class YearReviewsController(
         [FromQuery] SortDirection direction = SortDirection.Asc,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
-        CancellationToken cancellationToken = default) =>
-        GetTitles(year, MediaType.Movie, sort, direction, page, pageSize, cancellationToken);
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeShowMetadata = true) =>
+        GetTitles(year, MediaType.Movie, sort, direction, page, pageSize, cancellationToken, includeShowMetadata);
 
     /// <summary>Returns sorted and paginated show titles for a calendar year.</summary>
     [HttpGet("{year:int}/shows")]
@@ -76,8 +79,9 @@ public sealed class YearReviewsController(
         [FromQuery] SortDirection direction = SortDirection.Asc,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
-        CancellationToken cancellationToken = default) =>
-        GetTitles(year, MediaType.Show, sort, direction, page, pageSize, cancellationToken);
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeShowMetadata = true) =>
+        GetTitles(year, MediaType.Show, sort, direction, page, pageSize, cancellationToken, includeShowMetadata);
 
     /// <summary>Exports all titles as spreadsheet CSV (default) or Simkl import CSV.</summary>
     /// <remarks>
@@ -99,7 +103,8 @@ public sealed class YearReviewsController(
         [FromQuery] YearReviewSort sort = YearReviewSort.Title,
         [FromQuery] SortDirection direction = SortDirection.Asc,
         [FromQuery] string format = "csv",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeShowMetadata = true)
     {
         try
         {
@@ -133,7 +138,7 @@ public sealed class YearReviewsController(
                 return File(buffer.ToArray(), "application/zip", $"{name}.zip");
             }
 
-            var items = await yearReviewService.GetAllTitlesAsync(AccountId, year, mediaType, sort, direction, cancellationToken);
+            var items = await yearReviewService.GetAllTitlesAsync(AccountId, year, mediaType, sort, direction, cancellationToken, includeShowMetadata);
             var csv = new StringBuilder("mediaType,traktId,title,year,watchedAt,ratedAt,personalRating,posterUrl,traktUrl\r\n");
             foreach (var item in items)
             {
@@ -149,7 +154,7 @@ public sealed class YearReviewsController(
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or TraktAccountNotConnectedException or InvalidOperationException or HttpRequestException or JsonException)
         {
             if (exception is HttpRequestException requestException
-                && (int?)requestException.StatusCode == TraktRateLimitStatus)
+                && IsTraktRateLimit(requestException))
             {
                 return TraktRateLimitProblem();
             }
@@ -183,7 +188,8 @@ public sealed class YearReviewsController(
         MediaType mediaType,
         [FromQuery] YearReviewSort sort = YearReviewSort.Title,
         [FromQuery] SortDirection direction = SortDirection.Asc,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeShowMetadata = true)
     {
         try
         {
@@ -192,7 +198,7 @@ public sealed class YearReviewsController(
                 return Problem(title: "Invalid export parameters.", detail: "Use a valid media type, sort, and direction.", statusCode: StatusCodes.Status400BadRequest);
             }
 
-            var snapshot = await yearReviewService.GetSnapshotAsync(AccountId, year, cancellationToken);
+            var snapshot = await yearReviewService.GetSnapshotAsync(AccountId, year, cancellationToken, includeShowMetadata);
             var export = RewindExportFile.Create(snapshot, mediaType, traktOptions.Value.Timezone, sort, direction);
             Response.Headers.CacheControl = "no-store";
             var bytes = JsonSerializer.SerializeToUtf8Bytes(export, RewindJson);
@@ -201,7 +207,7 @@ public sealed class YearReviewsController(
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or TraktAccountNotConnectedException or InvalidOperationException or HttpRequestException or JsonException)
         {
             if (exception is HttpRequestException requestException
-                && (int?)requestException.StatusCode == TraktRateLimitStatus)
+                && IsTraktRateLimit(requestException))
             {
                 return TraktRateLimitProblem();
             }
@@ -226,11 +232,12 @@ public sealed class YearReviewsController(
         MediaType mediaType,
         [FromQuery] int limit = 10,
         [FromQuery] decimal? minimumRating = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool includeShowMetadata = true)
     {
         try
         {
-            return Ok(await yearReviewService.GetTopTitlesAsync(AccountId, year, mediaType, limit, minimumRating, cancellationToken));
+            return Ok(await yearReviewService.GetTopTitlesAsync(AccountId, year, mediaType, limit, minimumRating, cancellationToken, includeShowMetadata));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -259,7 +266,8 @@ public sealed class YearReviewsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
     public async Task<ActionResult<YearReviewOverview>> Refresh(
         int year,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] bool includeShowMetadata = true)
     {
         if (!await antiforgery.IsRequestValidAsync(HttpContext))
         {
@@ -268,8 +276,8 @@ public sealed class YearReviewsController(
 
         try
         {
-            await yearReviewService.RefreshAsync(AccountId, year, cancellationToken);
-            return Ok(await yearReviewService.GetOverviewAsync(AccountId, year, cancellationToken));
+            await yearReviewService.RefreshAsync(AccountId, year, cancellationToken, includeShowMetadata);
+            return Ok(await yearReviewService.GetOverviewAsync(AccountId, year, cancellationToken, includeShowMetadata));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -296,7 +304,8 @@ public sealed class YearReviewsController(
         SortDirection direction,
         int page,
         int pageSize,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeShowMetadata)
     {
         try
         {
@@ -308,7 +317,8 @@ public sealed class YearReviewsController(
                 direction,
                 page,
                 pageSize,
-                cancellationToken));
+                cancellationToken,
+                includeShowMetadata));
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -329,14 +339,16 @@ public sealed class YearReviewsController(
     }
 
     private ObjectResult TraktRequestProblem(HttpRequestException exception) =>
-        (int?)exception.StatusCode == TraktRateLimitStatus
+        IsTraktRateLimit(exception)
             ? TraktRateLimitProblem()
-            : Problem(title: "Trakt could not be reached.", detail: exception.Message, statusCode: StatusCodes.Status502BadGateway);
+            : Problem(title: "Trakt data could not be retrieved.",
+                detail: "Trakt or the connection is temporarily unavailable. Wait a few minutes and try again. If the problem persists, reconnect your Trakt account.",
+                statusCode: StatusCodes.Status502BadGateway);
 
     private ObjectResult TraktRateLimitProblem() =>
         Problem(
             title: "Trakt rate limit exceeded.",
-            detail: "Trakt is temporarily limiting requests. Wait a little before trying again.",
+            detail: "Trakt is temporarily limiting requests. Wait a little (a few minutes), then try again. Uncheck Extra show posters and synopses before loading to reduce API requests.",
             statusCode: StatusCodes.Status429TooManyRequests);
 
     private static string Csv(string? value) => value is null ? string.Empty : $"\"{value.Replace("\"", "\"\"")}\"";

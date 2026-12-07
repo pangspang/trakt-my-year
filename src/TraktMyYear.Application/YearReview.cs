@@ -79,7 +79,8 @@ public sealed record YearReviewItem(
 public sealed record YearReviewSnapshot(
     int Year,
     DateTimeOffset GeneratedAt,
-    IReadOnlyList<YearReviewItem> Items);
+    IReadOnlyList<YearReviewItem> Items,
+    bool IncludeShowMetadata = true);
 
 public sealed record PagedYearReview(
     int Year,
@@ -113,19 +114,21 @@ public interface ITraktGateway
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true);
 
     Task<IReadOnlyList<TraktRatedTitle>> GetRatedAsync(
         string accountId,
         MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true);
 }
 
 public interface IYearReviewStore
 {
-    Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default);
+    Task<YearReviewSnapshot?> GetAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true);
     Task SetAsync(string accountId, YearReviewSnapshot snapshot, CancellationToken cancellationToken = default);
     Task RemoveAsync(string accountId, int year, CancellationToken cancellationToken = default);
     Task RemoveAccountAsync(string accountId, CancellationToken cancellationToken = default);
@@ -147,7 +150,7 @@ public sealed class UtcYearBoundaryProvider : IYearBoundaryProvider
 
 public interface IYearReviewService
 {
-    Task<YearReviewOverview> GetOverviewAsync(string accountId, int year, CancellationToken cancellationToken = default);
+    Task<YearReviewOverview> GetOverviewAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true);
     Task<PagedYearReview> GetTitlesAsync(
         string accountId,
         int year,
@@ -156,23 +159,26 @@ public interface IYearReviewService
         SortDirection direction,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true);
     Task<IReadOnlyList<YearReviewItem>> GetAllTitlesAsync(
         string accountId,
         int year,
         MediaType mediaType,
         YearReviewSort sort,
         SortDirection direction,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true);
     Task<TopYearReview> GetTopTitlesAsync(
         string accountId,
         int year,
         MediaType mediaType,
         int limit,
         decimal? minimumRating,
-        CancellationToken cancellationToken = default);
-    Task<YearReviewSnapshot> GetSnapshotAsync(string accountId, int year, CancellationToken cancellationToken = default);
-    Task RefreshAsync(string accountId, int year, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true);
+    Task<YearReviewSnapshot> GetSnapshotAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true);
+    Task RefreshAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true);
 }
 
 public sealed class YearReviewService(
@@ -181,13 +187,13 @@ public sealed class YearReviewService(
     IYearBoundaryProvider boundaryProvider,
     IApplicationSessionStore? accountStore = null) : IYearReviewService
 {
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string AccountId, int Year), Lazy<Task<YearReviewSnapshot>>> inFlight = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string AccountId, int Year, bool IncludeShowMetadata), Lazy<Task<YearReviewSnapshot>>> inFlight = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string AccountId, int Year), long> generations = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string AccountId, int Year), SemaphoreSlim> refreshLocks = new();
 
-    public async Task<YearReviewOverview> GetOverviewAsync(string accountId, int year, CancellationToken cancellationToken = default)
+    public async Task<YearReviewOverview> GetOverviewAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true)
     {
-        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken);
+        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken, includeShowMetadata);
         var movies = snapshot.Items.Count(item => item.MediaType == MediaType.Movie);
         var shows = snapshot.Items.Count(item => item.MediaType == MediaType.Show);
         return new YearReviewOverview(
@@ -208,14 +214,15 @@ public sealed class YearReviewService(
         SortDirection direction,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true)
     {
         if (page < 1 || pageSize is < 1 or > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(pageSize), "Page must be at least 1 and pageSize must be between 1 and 100.");
         }
 
-        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken);
+        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken, includeShowMetadata);
         var items = SortItems(snapshot.Items.Where(item => item.MediaType == mediaType), sort, direction);
 
         var materialized = items.ToArray();
@@ -234,9 +241,10 @@ public sealed class YearReviewService(
         MediaType mediaType,
         YearReviewSort sort,
         SortDirection direction,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true)
     {
-        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken);
+        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken, includeShowMetadata);
         return SortItems(snapshot.Items.Where(item => item.MediaType == mediaType), sort, direction).ToArray();
     }
 
@@ -246,14 +254,15 @@ public sealed class YearReviewService(
         MediaType mediaType,
         int limit,
         decimal? minimumRating,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeShowMetadata = true)
     {
         if (limit is < 1 or > 100 || minimumRating is < 0 or > 10)
         {
             throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be between 1 and 100 and minimumRating must be between 0 and 10.");
         }
 
-        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken);
+        var snapshot = await GetSnapshotAsync(accountId, year, cancellationToken, includeShowMetadata);
         var items = snapshot.Items
             .Where(item => item.MediaType == mediaType)
             .Where(item => !minimumRating.HasValue || item.PersonalRating >= minimumRating)
@@ -286,7 +295,7 @@ public sealed class YearReviewService(
         _ => throw new ArgumentOutOfRangeException(nameof(sort))
     };
 
-    public async Task RefreshAsync(string accountId, int year, CancellationToken cancellationToken = default)
+    public async Task RefreshAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true)
     {
         var key = (accountId, year);
         var refreshLock = refreshLocks.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
@@ -295,8 +304,9 @@ public sealed class YearReviewService(
         {
             generations.AddOrUpdate(key, 1, static (_, current) => current + 1);
             await store.RemoveAsync(accountId, year, cancellationToken);
-            inFlight.TryRemove(key, out _);
-            await GetSnapshotAsync(accountId, year, cancellationToken);
+            inFlight.TryRemove((accountId, year, true), out _);
+            inFlight.TryRemove((accountId, year, false), out _);
+            await GetSnapshotAsync(accountId, year, cancellationToken, includeShowMetadata);
         }
         finally
         {
@@ -304,7 +314,7 @@ public sealed class YearReviewService(
         }
     }
 
-    public async Task<YearReviewSnapshot> GetSnapshotAsync(string accountId, int year, CancellationToken cancellationToken = default)
+    public async Task<YearReviewSnapshot> GetSnapshotAsync(string accountId, int year, CancellationToken cancellationToken = default, bool includeShowMetadata = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         if (year is < 1900 or > 2100)
@@ -313,9 +323,10 @@ public sealed class YearReviewService(
         }
 
         var key = (accountId, year);
+        var buildKey = (accountId, year, includeShowMetadata);
         while (true)
         {
-            var cached = await store.GetAsync(accountId, year, cancellationToken);
+            var cached = await store.GetAsync(accountId, year, cancellationToken, includeShowMetadata);
             if (cached is not null)
             {
                 EnsureAccountActive(accountId);
@@ -323,8 +334,8 @@ public sealed class YearReviewService(
             }
 
             var generation = generations.GetOrAdd(key, 0);
-            var lazy = inFlight.GetOrAdd(key, _ => new Lazy<Task<YearReviewSnapshot>>(
-                () => BuildSnapshotAsync(accountId, year, generation),
+            var lazy = inFlight.GetOrAdd(buildKey, _ => new Lazy<Task<YearReviewSnapshot>>(
+                () => BuildSnapshotAsync(accountId, year, generation, includeShowMetadata),
                 LazyThreadSafetyMode.ExecutionAndPublication));
             try
             {
@@ -339,22 +350,22 @@ public sealed class YearReviewService(
             {
                 if (lazy.IsValueCreated && lazy.Value.IsCompleted)
                 {
-                    inFlight.TryRemove(new KeyValuePair<(string AccountId, int Year), Lazy<Task<YearReviewSnapshot>>>(key, lazy));
+                    inFlight.TryRemove(new KeyValuePair<(string AccountId, int Year, bool IncludeShowMetadata), Lazy<Task<YearReviewSnapshot>>>(buildKey, lazy));
                 }
             }
         }
     }
 
-    private async Task<YearReviewSnapshot> BuildSnapshotAsync(string accountId, int year, long generation)
+    private async Task<YearReviewSnapshot> BuildSnapshotAsync(string accountId, int year, long generation, bool includeShowMetadata)
     {
         var cancellationToken = accountStore?.GetAccountLifetimeToken(accountId) ?? CancellationToken.None;
         var (start, end) = boundaryProvider.GetBounds(year);
         var watched = (await Task.WhenAll(
-            traktGateway.GetWatchedAsync(accountId, MediaType.Movie, start, end, cancellationToken),
-            traktGateway.GetWatchedAsync(accountId, MediaType.Show, start, end, cancellationToken))).SelectMany(items => items);
+            traktGateway.GetWatchedAsync(accountId, MediaType.Movie, start, end, cancellationToken, includeShowMetadata),
+            traktGateway.GetWatchedAsync(accountId, MediaType.Show, start, end, cancellationToken, includeShowMetadata))).SelectMany(items => items);
         var rated = (await Task.WhenAll(
-            traktGateway.GetRatedAsync(accountId, MediaType.Movie, start, end, cancellationToken),
-            traktGateway.GetRatedAsync(accountId, MediaType.Show, start, end, cancellationToken))).SelectMany(items => items);
+            traktGateway.GetRatedAsync(accountId, MediaType.Movie, start, end, cancellationToken, includeShowMetadata),
+            traktGateway.GetRatedAsync(accountId, MediaType.Show, start, end, cancellationToken, includeShowMetadata))).SelectMany(items => items);
 
         var items = watched.GroupBy(item => (item.MediaType, item.TraktId))
             .Select(group =>
@@ -394,7 +405,7 @@ public sealed class YearReviewService(
                 EpisodesWatched: rating.MediaType == MediaType.Show ? 0 : null));
         }
 
-        var snapshot = new YearReviewSnapshot(year, DateTimeOffset.UtcNow, items);
+        var snapshot = new YearReviewSnapshot(year, DateTimeOffset.UtcNow, items, includeShowMetadata);
         if (!IsAccountLifetimeCurrent(accountId, cancellationToken))
         {
             throw new TraktAccountNotConnectedException();

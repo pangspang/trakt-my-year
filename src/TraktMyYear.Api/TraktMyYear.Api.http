@@ -28,6 +28,11 @@ X-CSRF-TOKEN: {{csrfToken}}
 GET {{TraktMyYear.Api_HostAddress}}/api/v1/year-reviews/2026
 Accept: application/json
 
+### Skip extra per-show metadata lookups (use the same query option for all review requests).
+
+GET {{TraktMyYear.Api_HostAddress}}/api/v1/year-reviews/2026?includeShowMetadata=false
+Accept: application/json
+
 ###
 
 GET {{TraktMyYear.Api_HostAddress}}/api/v1/year-reviews/2026/movies?sort=rating&direction=desc&page=1&pageSize=10
@@ -56,6 +61,7 @@ Accept: text/csv
 ###
 
 POST {{TraktMyYear.Api_HostAddress}}/api/v1/year-reviews/2026/refresh
+X-CSRF-TOKEN: {{csrfToken}}
 
 ### Personal Rewind JSON export (feeds the stand-alone personal-rewind viewer)
 

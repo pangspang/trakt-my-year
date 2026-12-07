@@ -364,6 +364,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddMemoryCache(options => options.SizeLimit = 50);
         services.AddSingleton<IYearBoundaryProvider, ConfiguredYearBoundaryProvider>();
         services.AddSingleton<IYearReviewStore, MemoryYearReviewStore>();
+        services.AddSingleton<TraktShowMetadataCache>();
         services.AddSingleton<IYearReviewService, YearReviewService>();
         services.AddTransient<SimklExportService>();
         services.AddHttpClient<ITraktOAuthClient, TraktOAuthClient>((provider, client) =>
