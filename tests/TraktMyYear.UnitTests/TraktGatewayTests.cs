@@ -15,11 +15,10 @@ public sealed class TraktGatewayTests
     public async Task WatchedShowsUseTheAuthenticatedAccountToken()
     {
         var handler = new FixtureHandler(
-            JsonResponse("[{\"last_watched_at\":\"2026-01-02T10:00:00Z\",\"plays\":1,\"show\":{\"title\":\"Example Show\",\"year\":2026,\"overview\":\"Example synopsis.\",\"images\":{\"poster\":[\"https://images.example/poster.jpg\"]},\"ids\":{\"trakt\":42,\"slug\":\"example-show\",\"imdb\":\"tt0000042\",\"tmdb\":52,\"tvdb\":62}}}]"),
             JsonResponse("""
                 [
-                  {"type":"episode","watched_at":"2026-01-02T10:00:00Z","show":{"ids":{"trakt":42}}},
-                  {"type":"episode","watched_at":"2026-01-02T11:00:00Z","show":{"ids":{"trakt":42}}},
+                  {"type":"episode","watched_at":"2026-01-02T11:00:00Z","show":{"title":"Example Show","year":2026,"overview":"Example synopsis.","images":{"poster":["https://images.example/poster.jpg"]},"ids":{"trakt":42,"slug":"example-show","imdb":"tt0000042","tmdb":52,"tvdb":62}}},
+                  {"type":"episode","watched_at":"2026-01-02T10:00:00Z","show":{"title":"Example Show","ids":{"trakt":42}}},
                   {"type":"episode","watched_at":"2025-12-31T23:59:59Z","show":{"ids":{"trakt":42}}}
                 ]
                 """));
@@ -39,9 +38,8 @@ public sealed class TraktGatewayTests
         Assert.Equal(2, result[0].EpisodesWatched);
         Assert.Equal("https://trakt.tv/shows/example-show", result[0].TraktUrl);
         Assert.Equal(new TitleExternalIds("tt0000042", 52, 62), result[0].ExternalIds);
-        Assert.Equal(new DateTimeOffset(2026, 1, 2, 10, 0, 0, TimeSpan.Zero), result[0].WatchedAt);
-        Assert.Contains("/users/me/watched/shows?extended=full,images&page=1&limit=100", handler.RequestUris[0]);
-        Assert.Contains("/users/me/history/shows?extended=full&start_at=", handler.RequestUris[1]);
+        Assert.Equal(new DateTimeOffset(2026, 1, 2, 11, 0, 0, TimeSpan.Zero), result[0].WatchedAt);
+        Assert.Contains("/users/me/history/shows?extended=full,images&start_at=", Assert.Single(handler.RequestUris));
     }
 
     [Fact]
@@ -52,13 +50,10 @@ public sealed class TraktGatewayTests
             new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    "[{\"last_watched_at\":\"2026-01-02T10:00:00Z\",\"plays\":1,\"episode\":{\"ids\":{\"trakt\":900}},\"show\":{\"title\":\"Example Show\",\"year\":2026,\"rating\":8.4,\"ids\":{\"trakt\":42}}}]",
+                    "[{\"type\":\"episode\",\"watched_at\":\"2026-01-02T10:00:00Z\",\"episode\":{\"ids\":{\"trakt\":900}},\"show\":{\"title\":\"Example Show\",\"year\":2026,\"rating\":8.4,\"ids\":{\"trakt\":42}}}]",
                     Encoding.UTF8,
                     "application/json")
             },
-            JsonResponse("""
-                    [{"type":"episode","watched_at":"2026-01-02T10:00:00Z","show":{"ids":{"trakt":42}}}]
-                    """),
             JsonResponse("""
                     {"title":"Example Show","overview":"Fetched synopsis.","genres":["drama"],"images":{"poster":["media.trakt.tv/shows/42/medium/poster.webp"]},"ids":{"trakt":42}}
                     """));
@@ -78,21 +73,28 @@ public sealed class TraktGatewayTests
         Assert.Equal(1, show.EpisodesWatched);
         Assert.Equal("Fetched synopsis.", show.Overview);
         Assert.Equal("media.trakt.tv/shows/42/medium/poster.webp", show.PosterUrl);
-        Assert.Contains("/shows/42?extended=full,images", handler.RequestUris[3]);
+        Assert.Contains("/shows/42?extended=full,images", handler.RequestUris[2]);
         Assert.Equal(1, oauth.RefreshCalls);
         var refreshedHeader = Assert.IsType<AuthenticationHeaderValue>(handler.AuthorizationHeaders[1]);
         Assert.Equal("refreshed", refreshedHeader.Parameter);
-        Assert.Contains("/users/me/watched/shows?extended=full,images&page=1&limit=100", handler.RequestUris[0]);
+        Assert.Contains("/users/me/history/shows?extended=full,images&start_at=", handler.RequestUris[0]);
     }
 
     [Fact]
-    public async Task WatchedMoviesAcceptObjectResponse()
+    public async Task WatchedMoviesUseLatestWatchWithinSelectedYearAndKeepHistoricalRewatches()
     {
         var handler = new FixtureHandler(
             new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    "{\"last_watched_at\":\"2026-01-02T10:00:00Z\",\"play_count\":2,\"movie\":{\"title\":\"Example Movie\",\"year\":2026,\"rating\":8.4,\"ids\":{\"trakt\":42}}}",
+                    """
+                    [
+                      {"type":"movie","watched_at":"2026-01-02T10:00:00Z","movie":{"title":"Example Movie","year":2026,"ids":{"trakt":42,"imdb":"tt0000042"}}},
+                      {"type":"movie","watched_at":"2026-01-01T00:00:00Z","movie":{"title":"Example Movie","year":2026,"ids":{"trakt":42,"tmdb":52}}},
+                      {"type":"movie","watched_at":"2027-01-01T00:00:00Z","movie":{"title":"Example Movie","ids":{"trakt":42}}},
+                      {"type":"movie","watched_at":"2025-12-31T23:59:59Z","movie":{"title":"Outside year","ids":{"trakt":99}}}
+                    ]
+                    """,
                     Encoding.UTF8,
                     "application/json")
             });
@@ -108,6 +110,8 @@ public sealed class TraktGatewayTests
         var movie = Assert.Single(result);
         Assert.Equal(42, movie.TraktId);
         Assert.Equal(new DateTimeOffset(2026, 1, 2, 10, 0, 0, TimeSpan.Zero), movie.WatchedAt);
+        Assert.Equal(new TitleExternalIds("tt0000042", 52), movie.ExternalIds);
+        Assert.Contains("/users/me/history/movies?", Assert.Single(handler.RequestUris));
     }
 
     [Fact]
@@ -151,8 +155,7 @@ public sealed class TraktGatewayTests
     public async Task WatchedAndRatedShowsReuseOneMetadataLookupEvenWithoutAPoster()
     {
         var handler = new FixtureHandler(
-            JsonResponse("""[{"last_watched_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""),
-            JsonResponse("""[{"type":"episode","watched_at":"2026-01-02T00:00:00Z","show":{"ids":{"trakt":42}}}]"""),
+            JsonResponse("""[{"type":"episode","watched_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""),
             JsonResponse("""{"title":"Show","overview":"Synopsis","ids":{"trakt":42}}"""),
             JsonResponse("""[{"rating":8,"rated_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""));
         using var metadataCache = new TraktShowMetadataCache();
@@ -168,15 +171,14 @@ public sealed class TraktGatewayTests
         Assert.Equal("Synopsis", watched.Overview);
         Assert.Equal("Synopsis", rated.Overview);
         Assert.Single(handler.RequestUris, uri => uri.Contains("/shows/42?"));
-        Assert.Equal(4, handler.RequestUris.Count);
+        Assert.Equal(3, handler.RequestUris.Count);
     }
 
     [Fact]
     public async Task DisablingExtraMetadataKeepsHistoryRatingsAndEpisodeCounts()
     {
         var handler = new FixtureHandler(
-            JsonResponse("""[{"last_watched_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""),
-            JsonResponse("""[{"type":"episode","watched_at":"2026-01-02T00:00:00Z","show":{"ids":{"trakt":42}}}]"""),
+            JsonResponse("""[{"type":"episode","watched_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""),
             JsonResponse("""[{"rating":8,"rated_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""));
         var gateway = CreateGateway(handler, CreateAccountStore());
         var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
@@ -186,7 +188,7 @@ public sealed class TraktGatewayTests
 
         Assert.Equal(1, watched.EpisodesWatched);
         Assert.Equal(8, rated.PersonalRating);
-        Assert.Equal(3, handler.RequestUris.Count);
+        Assert.Equal(2, handler.RequestUris.Count);
         Assert.DoesNotContain(handler.RequestUris, uri => uri.Contains("/shows/42?"));
     }
 
@@ -219,20 +221,94 @@ public sealed class TraktGatewayTests
         Assert.Equal(2, handler.HistoryRequests);
     }
 
+    [Fact]
+    public async Task HistoricalSeriesKeepYearEpisodeCountsAndAgreeWithReviewMetrics()
+    {
+        var handler = new HistoricalReviewHandler();
+        var accounts = CreateAccountStore();
+        var gateway = CreateGateway(handler, accounts);
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var service = new YearReviewService(gateway, new MemoryYearReviewStore(cache), new UtcYearBoundaryProvider());
+
+        var snapshot = await service.GetSnapshotAsync("test-account", 2025, includeShowMetadata: false);
+        var watched = Assert.Single(snapshot.Items, item => item.TraktId == 42);
+        Assert.Equal(3, watched.EpisodesWatched);
+        Assert.Equal(DateTimeOffset.Parse("2025-08-01T00:00:00Z"), watched.WatchedAt);
+        Assert.Equal(9, watched.PersonalRating);
+        var ratedOnly = Assert.Single(snapshot.Items, item => item.TraktId == 43);
+        Assert.Equal(0, ratedOnly.EpisodesWatched);
+        Assert.Null(ratedOnly.WatchedAt);
+
+        var overview = await service.GetOverviewAsync("test-account", 2025, includeShowMetadata: false);
+        Assert.Equal(2, overview.ShowCount);
+        Assert.Equal(1, overview.WatchedTitleCount);
+        Assert.Equal(2, overview.RatedTitleCount);
+        Assert.Equal(snapshot.Items.Count(item => item.WatchedAt.HasValue), overview.WatchedTitleCount);
+        Assert.Equal(snapshot.Items.Count(item => item.PersonalRating.HasValue), overview.RatedTitleCount);
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.DoesNotContain(handler.Requests, path => path.Contains("/watched/"));
+
+        var export = RewindExportFile.Create(snapshot, MediaType.Show, "UTC", YearReviewSort.Title, SortDirection.Asc);
+        var json = JsonSerializer.SerializeToElement(export, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(3, Assert.Single(json.GetProperty("titles").EnumerateArray(),
+            title => title.GetProperty("title").GetString() == "Historical Series").GetProperty("episodesWatched").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(MediaType.Movie, """[{"type":"movie","watched_at":"2025-01-01T00:00:00Z","movie":{"title":"Missing ID"}}]""")]
+    [InlineData(MediaType.Show, """[{"type":"episode","show":{"title":"Missing date","ids":{"trakt":42}}}]""")]
+    public async Task IncompleteReviewHistoryFailsInsteadOfLookingUnwatched(MediaType mediaType, string history)
+    {
+        var gateway = CreateGateway(new FixtureHandler(JsonResponse(history)), CreateAccountStore());
+        var start = DateTimeOffset.Parse("2025-01-01T00:00:00Z");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            gateway.GetWatchedAsync("test-account", mediaType, start, start.AddYears(1), includeShowMetadata: false));
+    }
+
+    private sealed class HistoricalReviewHandler : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Requests.Add(path);
+            var body = path switch
+            {
+                "/users/me/history/shows" => """
+                    [
+                      {"type":"episode","watched_at":"2025-08-01T00:00:00Z","episode":{"season":1,"number":1},"show":{"title":"Historical Series","ids":{"trakt":42}}},
+                      {"type":"episode","watched_at":"2025-01-01T00:00:00Z","episode":{"season":0,"number":1},"show":{"title":"Historical Series","ids":{"trakt":42}}},
+                      {"type":"episode","watched_at":"2025-02-01T00:00:00Z","episode":{"season":1,"number":1},"show":{"title":"Historical Series","ids":{"trakt":42}}},
+                      {"type":"episode","watched_at":"2026-01-01T00:00:00Z","show":{"title":"Historical Series","ids":{"trakt":42}}}
+                    ]
+                    """,
+                "/users/me/ratings/shows" => """
+                    [
+                      {"rating":9,"rated_at":"2025-08-01T00:00:00Z","show":{"title":"Historical Series","ids":{"trakt":42}}},
+                      {"rating":8,"rated_at":"2025-09-01T00:00:00Z","show":{"title":"Rated Only Series","ids":{"trakt":43}}}
+                    ]
+                    """,
+                "/users/me/history/movies" or "/users/me/ratings/movies" => "[]",
+                _ => throw new InvalidOperationException($"Unexpected review request: {path}")
+            };
+            var response = JsonResponse(body);
+            response.Headers.Add("X-Pagination-Page-Count", "1");
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class EpisodeHistoryHandler : HttpMessageHandler
     {
         public int HistoryRequests { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri!.AbsolutePath.EndsWith("/watched/shows"))
-            {
-                return Task.FromResult(JsonResponse("""[{"last_watched_at":"2026-01-02T00:00:00Z","show":{"title":"Show","ids":{"trakt":42}}}]"""));
-            }
-
+            Assert.Contains("/history/shows", request.RequestUri!.AbsolutePath);
             Assert.Contains("limit=1000", request.RequestUri.Query);
             HistoryRequests++;
-            var row = new { type = "episode", watched_at = "2026-01-02T00:00:00Z", show = new { ids = new { trakt = 42 } } };
+            var row = new { type = "episode", watched_at = "2026-01-02T00:00:00Z", show = new { title = "Show", ids = new { trakt = 42 } } };
             return Task.FromResult(JsonResponse(JsonSerializer.Serialize(Enumerable.Repeat(row, HistoryRequests == 1 ? 1000 : 1))));
         }
     }

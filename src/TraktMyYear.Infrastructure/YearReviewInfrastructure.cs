@@ -92,14 +92,7 @@ public sealed class TraktGateway(
         DateTimeOffset endAt,
         CancellationToken cancellationToken = default)
     {
-        var resource = mediaType == MediaType.Movie ? "movies" : "shows";
-        var start = Uri.EscapeDataString(startAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        var end = Uri.EscapeDataString(endAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        var history = await GetPagesAsync<JsonElement>(
-            accountId,
-            $"/users/me/history/{resource}?extended=full,images&start_at={start}&end_at={end}",
-            cancellationToken,
-            requireComplete: true);
+        var history = await GetHistoryAsync(accountId, mediaType, startAt, endAt, PageSize, cancellationToken);
         var watched = new Dictionary<int, YearReviewItem>();
         foreach (var row in history)
         {
@@ -168,15 +161,10 @@ public sealed class TraktGateway(
         CancellationToken cancellationToken = default,
         bool includeShowMetadata = true)
     {
-        if (mediaType == MediaType.Movie)
-        {
-            return await GetWatchedMoviesAsync(accountId, startAt, endAt, cancellationToken);
-        }
-
-        var shows = await GetWatchedShowsAsync(accountId, startAt, endAt, cancellationToken);
-        return includeShowMetadata
-            ? await FillMissingShowMetadataAsync(accountId, shows, cancellationToken)
-            : shows;
+        var titles = await GetWatchedHistoryAsync(accountId, mediaType, startAt, endAt, cancellationToken);
+        return mediaType == MediaType.Show && includeShowMetadata
+            ? await FillMissingShowMetadataAsync(accountId, titles, cancellationToken)
+            : titles;
     }
 
     public async Task<IReadOnlyList<TraktRatedTitle>> GetRatedAsync(
@@ -198,102 +186,72 @@ public sealed class TraktGateway(
             : shows;
     }
 
-    private async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedMoviesAsync(
+    private async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedHistoryAsync(
         string accountId,
+        MediaType mediaType,
         DateTimeOffset startAt,
         DateTimeOffset endAt,
         CancellationToken cancellationToken)
     {
-        var rows = await GetPagesAsync<WatchedMovieRow>(
-            accountId,
-            "/users/me/watched/movies?extended=full,images",
-            cancellationToken);
-        return rows.Where(row => row.Movie?.Ids?.Trakt is not null && row.LastWatchedAt is not null && row.LastWatchedAt >= startAt && row.LastWatchedAt < endAt)
-            .Select(row => new TraktWatchedTitle(
-                MediaType.Movie,
-                row.Movie!.Ids!.Trakt!.Value,
-                row.Movie.Title,
-                row.Movie.Year,
-                row.LastWatchedAt!.Value,
-                row.Movie.Images?.Poster?.FirstOrDefault(),
-                BuildTraktUrl(MediaType.Movie, row.Movie.Ids!.Slug, row.Movie.Ids.Trakt.Value),
-                row.Movie.Overview,
-                row.Movie.Ids.ExternalIds))
-            .ToArray();
-    }
-
-    private async Task<IReadOnlyList<TraktWatchedTitle>> GetWatchedShowsAsync(
-        string accountId,
-        DateTimeOffset startAt,
-        DateTimeOffset endAt,
-        CancellationToken cancellationToken)
-    {
-        var rows = await GetPagesAsync<WatchedShowRow>(
-            accountId,
-            "/users/me/watched/shows?extended=full,images",
-            cancellationToken);
-        var watchedRows = rows.Where(row => row.Show?.Ids?.Trakt is not null
-            && row.LastWatchedAt is not null && row.LastWatchedAt >= startAt && row.LastWatchedAt < endAt).ToArray();
-        if (watchedRows.Length == 0)
-        {
-            return [];
-        }
-
-        var episodeCounts = await GetShowEpisodeWatchCountsAsync(accountId, startAt, endAt, cancellationToken);
-        return watchedRows
-            .Select(row => new TraktWatchedTitle(
-                MediaType.Show,
-                row.Show!.Ids!.Trakt!.Value,
-                row.Show.Title,
-                row.Show.Year,
-                row.LastWatchedAt!.Value,
-                row.Show.Images?.Poster?.FirstOrDefault(),
-                BuildTraktUrl(MediaType.Show, row.Show.Ids!.Slug, row.Show.Ids.Trakt.Value),
-                row.Show.Overview,
-                row.Show.Ids.ExternalIds,
-                episodeCounts.TryGetValue(row.Show.Ids!.Trakt!.Value, out var count)
-                    ? count
-                    : throw new InvalidOperationException("Trakt returned no episode watch history for a watched show.")))
-            .ToArray();
-    }
-
-    private async Task<IReadOnlyDictionary<int, int>> GetShowEpisodeWatchCountsAsync(
-        string accountId,
-        DateTimeOffset startAt,
-        DateTimeOffset endAt,
-        CancellationToken cancellationToken)
-    {
-        var start = Uri.EscapeDataString(startAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        var end = Uri.EscapeDataString(endAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        var history = await GetPagesAsync<JsonElement>(
-            accountId,
-            $"/users/me/history/shows?extended=full&start_at={start}&end_at={end}",
-            cancellationToken,
-            requireComplete: true,
-            pageSize: HistoryPageSize);
-        var counts = new Dictionary<int, int>();
+        var history = await GetHistoryAsync(accountId, mediaType, startAt, endAt, HistoryPageSize, cancellationToken);
+        var watched = new Dictionary<int, TraktWatchedTitle>();
         foreach (var row in history)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ParseString(row, "type") != "episode")
+            if (ParseString(row, "type") != (mediaType == MediaType.Movie ? "movie" : "episode"))
             {
                 continue;
             }
 
             var watchedAt = ParseDate(row, "watched_at");
-            var showId = ParseMovie(row, "show")?.Ids?.Trakt;
-            if (watchedAt is null || showId is null)
+            var title = ParseMovie(row, mediaType == MediaType.Movie ? "movie" : "show");
+            if (watchedAt is null || title?.Ids?.Trakt is not int id)
             {
-                throw new InvalidOperationException("Trakt returned incomplete episode watch history.");
+                throw new InvalidOperationException("Trakt returned incomplete watch history.");
             }
 
-            if (watchedAt >= startAt && watchedAt < endAt)
+            if (watchedAt < startAt || watchedAt >= endAt)
             {
-                counts[showId.Value] = checked(counts.GetValueOrDefault(showId.Value) + 1);
+                continue;
+            }
+
+            var item = new TraktWatchedTitle(mediaType, id, title.Title, title.Year, watchedAt.Value,
+                title.Images?.Poster?.FirstOrDefault(), BuildTraktUrl(mediaType, title.Ids.Slug, id),
+                title.Overview, title.Ids.ExternalIds, mediaType == MediaType.Show ? 1 : null);
+            if (watched.TryGetValue(id, out var previous))
+            {
+                var latest = previous.WatchedAt > item.WatchedAt ? previous : item;
+                watched[id] = latest with
+                {
+                    PosterUrl = latest.PosterUrl ?? previous.PosterUrl ?? item.PosterUrl,
+                    Overview = latest.Overview ?? previous.Overview ?? item.Overview,
+                    ExternalIds = TitleExternalIds.Merge(previous.ExternalIds, item.ExternalIds),
+                    EpisodesWatched = mediaType == MediaType.Show ? checked(previous.EpisodesWatched!.Value + 1) : null
+                };
+            }
+            else
+            {
+                watched.Add(id, item);
             }
         }
 
-        return counts;
+        return watched.Values.ToArray();
+    }
+
+    private Task<IReadOnlyList<JsonElement>> GetHistoryAsync(
+        string accountId,
+        MediaType mediaType,
+        DateTimeOffset startAt,
+        DateTimeOffset endAt,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        var resource = mediaType == MediaType.Movie ? "movies" : "shows";
+        var start = Uri.EscapeDataString(startAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        var end = Uri.EscapeDataString(endAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return GetPagesAsync<JsonElement>(accountId,
+            $"/users/me/history/{resource}?extended=full,images&start_at={start}&end_at={end}",
+            cancellationToken, requireComplete: true, pageSize: pageSize);
     }
 
     private async Task<IReadOnlyList<TraktRatedTitle>> GetRatedMoviesAsync(
@@ -492,16 +450,6 @@ public sealed class TraktGateway(
                     : [root]
                 : throw new JsonException($"Trakt returned an unexpected JSON root value: {root.ValueKind}.");
 
-        if (typeof(T) == typeof(WatchedMovieRow))
-        {
-            return elements.Select(ParseWatchedMovieRow).Cast<T>().ToList();
-        }
-
-        if (typeof(T) == typeof(WatchedShowRow))
-        {
-            return elements.Select(ParseWatchedShowRow).Cast<T>().ToList();
-        }
-
         if (typeof(T) == typeof(RatedMovieRow))
         {
             return elements.Select(ParseRatedMovieRow).Cast<T>().ToList();
@@ -518,12 +466,6 @@ public sealed class TraktGateway(
             .Cast<T>()
             .ToList();
     }
-
-    private static WatchedMovieRow ParseWatchedMovieRow(JsonElement element) =>
-        new(ParseDate(element, "last_watched_at"), ParseInt(element, "play_count") ?? ParseInt(element, "plays"), ParseMovie(element, "movie"));
-
-    private static WatchedShowRow ParseWatchedShowRow(JsonElement element) =>
-        new(ParseDate(element, "last_watched_at"), ParseInt(element, "play_count") ?? ParseInt(element, "plays"), ParseMovie(element, "show"));
 
     private static RatedMovieRow ParseRatedMovieRow(JsonElement element) =>
         new(ParseDecimal(element, "rating"), ParseDate(element, "rated_at"), ParseMovie(element, "movie"));
@@ -719,14 +661,6 @@ public sealed class TraktGateway(
         Ids? Ids,
         Images? Images,
         string? Overview);
-    private sealed record WatchedMovieRow(
-        [property: JsonPropertyName("last_watched_at")] DateTimeOffset? LastWatchedAt,
-        [property: JsonPropertyName("play_count")] int? PlayCount,
-        MovieOrShow? Movie);
-    private sealed record WatchedShowRow(
-        [property: JsonPropertyName("last_watched_at")] DateTimeOffset? LastWatchedAt,
-        [property: JsonPropertyName("play_count")] int? PlayCount,
-        MovieOrShow? Show);
     private sealed record RatedMovieRow(
         decimal? Rating,
         [property: JsonPropertyName("rated_at")] DateTimeOffset? RatedAt,

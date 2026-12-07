@@ -32,25 +32,25 @@ public sealed class SimklExportEndpointTests
         var overview = await host.Client.GetFromJsonAsync<YearReviewOverview>("/api/v1/year-reviews/2026");
         Assert.NotNull(overview);
         Assert.Equal(2026, overview.Year);
-        Assert.Equal(1, overview.MovieCount);
-        Assert.Equal(0, overview.ShowCount);
-        Assert.Equal(1, overview.TotalTitleCount);
-        Assert.Equal(1, overview.WatchedTitleCount);
+        Assert.Equal(120, overview.MovieCount);
+        Assert.Equal(1, overview.ShowCount);
+        Assert.Equal(121, overview.TotalTitleCount);
+        Assert.Equal(121, overview.WatchedTitleCount);
         Assert.Equal(0, overview.RatedTitleCount);
         var requestCount = host.Handler.RequestCount;
 
         var movies = await host.Client.GetFromJsonAsync<PagedYearReview>(
             "/api/v1/year-reviews/2026/movies?sort=watchedAt&direction=desc&page=1&pageSize=1");
         Assert.NotNull(movies);
-        Assert.Equal(1, movies.TotalCount);
+        Assert.Equal(120, movies.TotalCount);
         Assert.Equal(1, movies.Page);
         Assert.Equal(1, movies.PageSize);
-        Assert.Equal("Example account-a", Assert.Single(movies.Items).Title);
+        Assert.Equal("Example account-a 1", Assert.Single(movies.Items).Title);
         Assert.Equal(overview.GeneratedAt, movies.GeneratedAt);
 
         var shows = await host.Client.GetFromJsonAsync<PagedYearReview>("/api/v1/year-reviews/2026/shows");
         Assert.NotNull(shows);
-        Assert.Empty(shows.Items);
+        Assert.Equal(1, Assert.Single(shows.Items).EpisodesWatched);
         var top = await host.Client.GetFromJsonAsync<TopYearReview>(
             "/api/v1/year-reviews/2026/movie/top?limit=5&minimumRating=8");
         Assert.NotNull(top);
@@ -86,7 +86,7 @@ public sealed class SimklExportEndpointTests
         Assert.Equal("UTC", root.GetProperty("timeZone").GetString());
         Assert.Equal(root.GetProperty("totalCount").GetInt32(), root.GetProperty("titles").GetArrayLength());
         var title = root.GetProperty("titles")[0];
-        Assert.Equal("Example account-a", title.GetProperty("title").GetString());
+        Assert.Equal("Example account-a 1", title.GetProperty("title").GetString());
         Assert.Equal(JsonValueKind.Null, title.GetProperty("rating").ValueKind);
         Assert.Equal(JsonValueKind.Null, title.GetProperty("ratedAt").ValueKind);
 
@@ -148,10 +148,10 @@ public sealed class SimklExportEndpointTests
         Assert.NotNull(first);
         Assert.NotNull(second);
 
-        var firstMovies = await host.Client.GetFromJsonAsync<PagedYearReview>("/api/v1/year-reviews/2026/movies");
-        var secondMovies = await otherClient.GetFromJsonAsync<PagedYearReview>("/api/v1/year-reviews/2026/movies");
-        Assert.Equal("Example account-a", Assert.Single(firstMovies!.Items).Title);
-        Assert.Equal("Example account-b", Assert.Single(secondMovies!.Items).Title);
+        var firstMovies = await host.Client.GetFromJsonAsync<PagedYearReview>("/api/v1/year-reviews/2026/movies?pageSize=1");
+        var secondMovies = await otherClient.GetFromJsonAsync<PagedYearReview>("/api/v1/year-reviews/2026/movies?pageSize=1");
+        Assert.Equal("Example account-a 1", Assert.Single(firstMovies!.Items).Title);
+        Assert.Equal("Example account-b 1", Assert.Single(secondMovies!.Items).Title);
 
         var firstCsv = await host.Client.GetStringAsync("/api/v1/year-reviews/2026/movie/export.csv");
         var secondJson = await otherClient.GetStringAsync("/api/v1/year-reviews/2026/movie/export.json");

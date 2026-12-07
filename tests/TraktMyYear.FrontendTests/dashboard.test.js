@@ -217,10 +217,10 @@ test('tabs restore their own rows, rating sorts and collection-only metrics', as
 
 test('shows display episode counts for rated and unrated titles without changing movie columns', async t => {
   const examples = [
-    { personalRating: 8, episodesWatched: 12, watchedAt: generatedAt },
-    { personalRating: null, episodesWatched: 3, watchedAt: generatedAt },
-    { personalRating: 9, episodesWatched: 0, watchedAt: null },
-    { personalRating: null, episodesWatched: null, watchedAt: null }
+    { personalRating: 8, ratedAt: generatedAt, episodesWatched: 12, watchedAt: generatedAt },
+    { personalRating: null, ratedAt: null, episodesWatched: 3, watchedAt: generatedAt },
+    { personalRating: 9, ratedAt: generatedAt, episodesWatched: 0, watchedAt: null },
+    { personalRating: null, ratedAt: null, episodesWatched: null, watchedAt: null }
   ];
   const h = harness(t, { movieCount: 1, showCount: examples.length, override: ({ url, page }) => {
     if (!url.pathname.endsWith('/shows')) return;
@@ -239,6 +239,8 @@ test('shows display episode counts for rated and unrated titles without changing
   assert.deepEqual(h.rows().map(row => row.cells[1].textContent), ['8', '—', '9', '—']);
   assert.deepEqual(h.rows().map(row => row.cells[2].textContent), ['12', '3', '0', '—']);
   assert.equal(h.rows()[2].cells[3].textContent, '—');
+  assert.equal(h.$('#watchedCount').textContent, String(h.rows().filter(row => row.cells[3].textContent !== '—').length));
+  assert.equal(h.$('#ratedCount').textContent, String(h.rows().filter(row => row.cells[1].textContent !== '—').length));
 
   h.$('#movieTab').click();
   assert.deepEqual(headers(), ['Title', 'Rating', 'Watched']);

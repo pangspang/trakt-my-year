@@ -90,27 +90,6 @@ The dashboard's Shows table includes **Episodes watched** for the selected year,
 rewatches, for both rated and unrated series. These counts are also included in Personal Rewind
 JSON exports.
 
-Connecting Trakt does not retrieve a year. Choose the year and press **Load year**.
-**Extra show posters and synopses** is checked by default; uncheck it before loading to skip
-per-show metadata requests. History, personal ratings, episode counts, and title links are
-still retrieved, along with any metadata already present in those responses. Changing the
-checkbox takes effect on the next **Load year**; refresh and Personal Rewind exports use the
-loaded selection. The stand-alone Personal Rewind viewer and Simkl export semantics are unchanged.
-An accessible throbber indicates retrieval, refresh, and downloads. Year-level errors appear above
-the results and are scrolled into view, with recovery guidance; failed refreshes keep previous results.
-
-Year reviews are cached separately per account, year, and metadata selection for up to 30 minutes
-(10 minutes idle). Public show summaries are shared in a separate bounded six-hour cache, avoiding
-duplicate lookups for watched/rated shows and other years. Episode counts use 1,000 history events
-per Trakt request instead of 100. **Refresh data** rebuilds the review but reuses cached public
-metadata. Trakt can still rate-limit requests; both upstream 420 and 429 responses produce an
-actionable 429 error instead of an incomplete review.
-
-Review API endpoints accept `includeShowMetadata=false` to skip extra show lookups (default:
-`true`). Use the same value for the overview, titles, top list, CSV/Personal Rewind exports, and
-refresh to reuse the same review cache. Simkl exports continue to use their independent
-year-selected history and current ratings.
-
 ## Tests
 
 ```powershell
